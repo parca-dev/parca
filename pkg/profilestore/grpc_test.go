@@ -168,10 +168,12 @@ func TestOTLPForwarder(t *testing.T) {
 	}
 
 	t.Run("OTLP conversion stays opt-in", func(t *testing.T) {
+		var logs bytes.Buffer
 		legacy := NewGRPCForwarder(NewClient(profilestorepb.NewProfileStoreServiceClient(conn),
-			otlppb.NewProfilesServiceClient(conn)), log.NewNopLogger(), false)
-		_, err := legacy.WriteRaw(ctx, request)
+			otlppb.NewProfilesServiceClient(conn)), log.NewLogfmtLogger(&logs), false)
+		_, err := legacy.WriteRaw(WithTarget(ctx, "http://app:8080/debug/pprof"), request)
 		require.Equal(t, codes.Unimplemented, status.Code(err), "Parca mode must still use the Parca upstream API")
+		require.Contains(t, logs.String(), "target=http://app:8080/debug/pprof")
 	})
 	t.Run("invalid pprof", func(t *testing.T) {
 		_, err := forwarder.WriteRaw(ctx, &profilestorepb.WriteRawRequest{Series: []*profilestorepb.RawProfileSeries{{

@@ -32,6 +32,14 @@ import (
 	profilestorepb "github.com/parca-dev/parca/gen/proto/go/parca/profilestore/v1alpha1"
 )
 
+type targetKey struct{}
+
+// WithTarget returns a copy of ctx that carries the scrape target, which
+// GRPCForwarder logs when forwarding fails.
+func WithTarget(ctx context.Context, target string) context.Context {
+	return context.WithValue(ctx, targetKey{}, target)
+}
+
 // GRPCForwarder forwards profiles via gRPC to a remote store,
 // optionally converting raw pprof profiles to OTLP.
 type GRPCForwarder struct {
@@ -74,7 +82,7 @@ func (s *GRPCForwarder) WriteRaw(ctx context.Context, req *profilestorepb.WriteR
 	// See https://github.com/parca-dev/parca-agent/blob/main/pkg/agent/write_client.go#L28
 	resp, err := s.client.WriteRaw(ctx, req)
 	if err != nil {
-		target, ok := ctx.Value("target").(string)
+		target, ok := ctx.Value(targetKey{}).(string)
 		if !ok {
 			target = "unknown"
 		}
