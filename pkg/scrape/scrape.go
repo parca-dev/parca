@@ -42,6 +42,7 @@ import (
 
 	profilepb "github.com/parca-dev/parca/gen/proto/go/parca/profilestore/v1alpha1"
 	"github.com/parca-dev/parca/pkg/config"
+	"github.com/parca-dev/parca/pkg/profilestore"
 )
 
 // scrapePool manages scrapes for sets of targets.
@@ -649,9 +650,7 @@ func processScrapeResp(ctx context.Context, buf *bytes.Buffer, sl *scrapeLoop, p
 		byt = newBuf.Bytes()
 	}
 
-	target := sl.target.String()
-	ctx = context.WithValue(ctx, "target", target)
-	_, err = sl.store.WriteRaw(ctx, &profilepb.WriteRawRequest{
+	_, err = sl.store.WriteRaw(profilestore.WithTarget(ctx, sl.target.String()), &profilepb.WriteRawRequest{
 		Normalized: sl.normalizedAddresses,
 		Series: []*profilepb.RawProfileSeries{
 			{
