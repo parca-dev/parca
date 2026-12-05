@@ -73,7 +73,7 @@ overrides:
   undici@<6.28.0: 6.29.1
   uuid@<11.1.1: 11.1.1
   webpack-dev-server@<=5.2.5: 5.2.6
-  websocket-driver@<0.7.5: 0.8.2
+  websocket-driver@<0.7.5: 0.8.3
   ws@>=7.0.0 <7.5.11: 7.5.14
   ws@>=8.0.0 <8.21.0: 8.23.0
   qs: 6.16.1
@@ -13785,8 +13785,8 @@ packages:
       webpack-cli:
         optional: true
 
-  websocket-driver@0.8.2:
-    resolution: {integrity: sha512-ibgpDbtuNYeh1AAm5iJvtGDMKMFGytmQ5wT7Ti6idUI/qbuITYxkyrHVEYNpl58VBbjvlGz3eNFKStiuZGuLNg==}
+  websocket-driver@0.8.3:
+    resolution: {integrity: sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==}
     engines: {node: '>=0.10.0'}
 
   websocket-extensions@0.3.0:
@@ -22935,7 +22935,7 @@ snapshots:
 
   faye-websocket@0.11.4:
     dependencies:
-      websocket-driver: 0.8.2
+      websocket-driver: 0.8.3
 
   fb-watchman@2.0.4:
     dependencies:
@@ -29720,7 +29720,7 @@ snapshots:
     dependencies:
       faye-websocket: 0.11.4
       uuid: 11.1.1
-      websocket-driver: 0.8.2
+      websocket-driver: 0.8.3
 
   socks-proxy-agent@8.0.5(supports-color@7.2.0):
     dependencies:
@@ -31187,7 +31187,7 @@ snapshots:
       - svgo
       - uglify-js
 
-  websocket-driver@0.8.2:
+  websocket-driver@0.8.3:
     dependencies:
       http-parser-js: 0.5.10
       safe-buffer: 5.2.1
