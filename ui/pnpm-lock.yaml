@@ -95,7 +95,7 @@ importers:
         version: 1.0.2
       postcss-loader:
         specifier: ^8.1.1
-        version: 8.2.1(postcss@8.5.32)(typescript@5.9.3)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.32)(svgo@2.8.4)(uglify-js@3.19.3))
+        version: 8.2.2(postcss@8.5.32)(typescript@5.9.3)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.32)(svgo@2.8.4)(uglify-js@3.19.3))
       react:
         specifier: 18.3.1
         version: 18.3.1
@@ -11084,8 +11084,8 @@ packages:
       postcss: 8.5.34
       webpack: ^5.0.0
 
-  postcss-loader@8.2.1:
-    resolution: {integrity: sha512-k98jtRzthjj3f76MYTs9JTpRqV1RaaMhEU0Lpw9OTmQZQdppg4B30VZ74BojuBHt3F4KyubHJoXCMUeM8Bqeow==}
+  postcss-loader@8.2.2:
+    resolution: {integrity: sha512-NMFUxyFeNHdQSnK0wewFwnkYwsjmohSZzGUBTjcxPMJzOOf7BVANeU8rljwkfjuWhZVRSGgCaXwV6YSkfETeyg==}
     engines: {node: '>= 18.12.0'}
     peerDependencies:
       '@rspack/core': 0.x || ^1.0.0 || ^2.0.0-0
@@ -28001,7 +28001,7 @@ snapshots:
       semver: 7.8.5
       webpack: 5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.32)(svgo@2.8.4)(uglify-js@3.19.3)
 
-  postcss-loader@8.2.1(postcss@8.5.32)(typescript@5.9.3)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.32)(svgo@2.8.4)(uglify-js@3.19.3)):
+  postcss-loader@8.2.2(postcss@8.5.32)(typescript@5.9.3)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.32)(svgo@2.8.4)(uglify-js@3.19.3)):
     dependencies:
       cosmiconfig: 9.0.2(typescript@5.9.3)
       jiti: 2.7.0
