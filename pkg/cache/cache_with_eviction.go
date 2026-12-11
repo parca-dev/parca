@@ -69,8 +69,8 @@ func (c *LRUWithEviction[K, V]) Add(key K, value V) {
 
 // Get looks up a key's value from the cache.
 func (c *LRUWithEviction[K, V]) Get(key K) (V, bool) {
-	c.mtx.RLock()
-	defer c.mtx.RUnlock()
+	c.mtx.Lock()
+	defer c.mtx.Unlock()
 	return c.lru.Get(key)
 }
 
