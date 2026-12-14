@@ -43,6 +43,22 @@ type Querier struct {
 	tracer     trace.Tracer
 	mem        memory.Allocator
 	symbolizer symbolizer.SymbolizationClient
+
+	// mergeMinStackFraction is the share of the total value below which QueryMerge drops a stack; zero keeps every
+	// stack.
+	mergeMinStackFraction float64
+}
+
+// QuerierOption configures a Querier.
+type QuerierOption func(*Querier)
+
+// WithMergeMinStackFraction makes QueryMerge drop the stacks whose value is below fraction of the total value of the
+// merge, inside the ClickHouse query, and report their summed value as one sample without a stack, so totals do not
+// change. Zero, the default, keeps every stack.
+func WithMergeMinStackFraction(fraction float64) QuerierOption {
+	return func(q *Querier) {
+		q.mergeMinStackFraction = fraction
+	}
 }
 
 // NewQuerier creates a new ClickHouse querier.
@@ -52,14 +68,19 @@ func NewQuerier(
 	tracer trace.Tracer,
 	mem memory.Allocator,
 	sym symbolizer.SymbolizationClient,
+	opts ...QuerierOption,
 ) *Querier {
-	return &Querier{
+	q := &Querier{
 		client:     client,
 		logger:     logger,
 		tracer:     tracer,
 		mem:        mem,
 		symbolizer: sym,
 	}
+	for _, opt := range opts {
+		opt(q)
+	}
+	return q
 }
 
 // Labels returns the unique label names within the given time range.
@@ -536,7 +557,7 @@ func (q *Querier) QuerySingle(
 	defer rows.Close()
 
 	// Build Arrow record from results
-	records, err := q.rowsToArrowRecords(ctx, rows, invertCallStacks)
+	records, err := q.rowsToArrowRecords(ctx, rows, invertCallStacks, false)
 	if err != nil {
 		return profile.Profile{}, err
 	}
@@ -598,6 +619,14 @@ func (q *Querier) QueryMerge(
 		groupByLabels = ", " + strings.Join(labels, ", ")
 	}
 
+	where := profileFilter + " AND time_nanos >= ? AND time_nanos <= ?"
+	whereArgs := append([]interface{}{}, profileArgs...)
+	whereArgs = append(whereArgs, startNanos, endNanos)
+	if labelFilter != "" {
+		where += " AND " + labelFilter
+		whereArgs = append(whereArgs, labelArgs...)
+	}
+
 	// Query aggregates by stacktrace, period, and optional labels.
 	// Period is grouped by (like FrostDB's ColumnPeriod in selectMerge).
 	// Duration uses the query time range for per-second calculation (matching FrostDB).
@@ -622,17 +651,10 @@ func (q *Querier) QueryMerge(
 			period as sample_period
 		FROM %s
 		WHERE %s
-		  AND time_nanos >= ? AND time_nanos <= ?
-	`, queryDuration, table, profileFilter)
+	`, queryDuration, table, where)
 
 	// Build args in the correct order matching placeholder positions
-	args := append([]interface{}{}, profileArgs...)
-	args = append(args, startNanos, endNanos)
-
-	if labelFilter != "" {
-		sqlQuery += " AND " + labelFilter
-		args = append(args, labelArgs...)
-	}
+	args := append([]interface{}{}, whereArgs...)
 
 	sqlQuery += fmt.Sprintf(`
 		GROUP BY
@@ -651,6 +673,20 @@ func (q *Querier) QueryMerge(
 			%s
 	`, groupByLabels)
 
+	pruneStacks := q.mergeMinStackFraction > 0
+	if pruneStacks {
+		// Drop the stacks below the fraction of the total value. The totals row sums every stack, including the
+		// dropped ones (totals_mode = 'before_having'), so rowsToArrowRecords can report their value as one sample
+		// without a stack. The scalar subquery reads only the filter and value columns, not the stacks.
+		sqlQuery += fmt.Sprintf(`
+		WITH TOTALS
+		HAVING value_sum >= ? * (SELECT sum(value) FROM %s WHERE %s)
+		SETTINGS totals_mode = 'before_having'
+		`, table, where)
+		args = append(args, q.mergeMinStackFraction)
+		args = append(args, whereArgs...)
+	}
+
 	rows, err := q.client.Query(ctx, sqlQuery, args...)
 	if err != nil {
 		return profile.Profile{}, fmt.Errorf("failed to execute query merge: %w", err)
@@ -658,7 +694,7 @@ func (q *Querier) QueryMerge(
 	defer rows.Close()
 
 	// Build Arrow record from results
-	records, err := q.rowsToArrowRecords(ctx, rows, invertCallStacks)
+	records, err := q.rowsToArrowRecords(ctx, rows, invertCallStacks, pruneStacks)
 	if err != nil {
 		return profile.Profile{}, err
 	}
@@ -824,15 +860,40 @@ type sampleData struct {
 	period              int64
 }
 
-// rowsToArrowRecords converts ClickHouse query results to Arrow records.
+// scanDest returns the destinations to scan a sample row into, in the column order of the sample queries.
+func (s *sampleData) scanDest() []interface{} {
+	return []interface{}{
+		&s.addresses,
+		&s.mappingStarts,
+		&s.mappingLimits,
+		&s.mappingOffsets,
+		&s.mappingFiles,
+		&s.mappingBuildIDs,
+		&s.lineNumbers,
+		&s.functionNames,
+		&s.functionSystemNames,
+		&s.functionFilenames,
+		&s.functionStartLines,
+		&s.value,
+		&s.labelsJSON,
+		&s.duration,
+		&s.period,
+	}
+}
+
+// rowsToArrowRecords converts ClickHouse query results to Arrow records. With appendResidual, the query must have
+// a totals row over every group, including the ones HAVING dropped, and the value the returned rows miss is appended
+// as one sample without a stack.
 func (q *Querier) rowsToArrowRecords(
 	ctx context.Context,
 	rows interface {
 		Next() bool
 		Scan(dest ...interface{}) error
+		totalsScanner
 		Err() error
 	},
 	invertCallStacks bool,
+	appendResidual bool,
 ) ([]arrow.RecordBatch, error) {
 	_, span := q.tracer.Start(ctx, "ClickHouse/rowsToArrowRecords")
 	defer span.End()
@@ -843,23 +904,7 @@ func (q *Querier) rowsToArrowRecords(
 
 	for rows.Next() {
 		var s sampleData
-		if err := rows.Scan(
-			&s.addresses,
-			&s.mappingStarts,
-			&s.mappingLimits,
-			&s.mappingOffsets,
-			&s.mappingFiles,
-			&s.mappingBuildIDs,
-			&s.lineNumbers,
-			&s.functionNames,
-			&s.functionSystemNames,
-			&s.functionFilenames,
-			&s.functionStartLines,
-			&s.value,
-			&s.labelsJSON,
-			&s.duration,
-			&s.period,
-		); err != nil {
+		if err := rows.Scan(s.scanDest()...); err != nil {
 			return nil, fmt.Errorf("failed to scan row: %w", err)
 		}
 
@@ -913,6 +958,16 @@ func (q *Querier) rowsToArrowRecords(
 
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("error iterating rows: %w", err)
+	}
+
+	if appendResidual {
+		residual, err := residualSample(rows, samples)
+		if err != nil {
+			return nil, err
+		}
+		if residual.value != 0 {
+			samples = append(samples, residual)
+		}
 	}
 
 	// Call symbolizer for each build ID
@@ -1068,4 +1123,32 @@ func (q *Querier) rowsToArrowRecords(
 
 	record := w.RecordBuilder.NewRecordBatch()
 	return []arrow.RecordBatch{record}, nil
+}
+
+// totalsScanner reads the totals row of a query WITH TOTALS.
+type totalsScanner interface {
+	Totals(dest ...interface{}) error
+}
+
+// residualSample returns a sample without a stack that holds the value of the totals row that samples do not hold.
+// The totals row has empty stacks and a zero period, as both are grouping keys; the residual takes the period of the
+// first sample, since period only matters for samples with a stack.
+func residualSample(rows totalsScanner, samples []sampleData) (sampleData, error) {
+	var totals sampleData
+	if err := rows.Totals(totals.scanDest()...); err != nil {
+		return sampleData{}, fmt.Errorf("failed to scan totals: %w", err)
+	}
+
+	residual := sampleData{
+		value:      totals.value,
+		labelsJSON: totals.labelsJSON,
+		duration:   totals.duration,
+	}
+	for _, s := range samples {
+		residual.value -= s.value
+	}
+	if len(samples) > 0 {
+		residual.period = samples[0].period
+	}
+	return residual, nil
 }
