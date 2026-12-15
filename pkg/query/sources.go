@@ -222,7 +222,7 @@ func (b *sourceReportBuilder) addRecord(rec arrow.RecordBatch) error {
 				llOffsetStart, llOffsetEnd := r.Lines.ValueOffsets(j)
 
 				for k := int(llOffsetStart); k < int(llOffsetEnd); k++ {
-					if r.Line.IsValid(k) && r.LineFunctionNameIndices.IsValid(k) {
+					if r.Line.IsValid(k) && r.LineFunctionNameIndices.IsValid(k) && r.LineFunctionFilenameIndices.IsValid(k) {
 						profileFilename := r.LineFunctionFilenameDict.Value(int(r.LineFunctionFilenameIndices.Value(k)))
 						if filenameMatches(profileFilename, b.filename) {
 							lineNum := r.LineNumber.Value(k)
