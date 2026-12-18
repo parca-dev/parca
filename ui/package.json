@@ -116,7 +116,7 @@
     "ts-node": "10.9.2",
     "tsc-watch": "6.3.1",
     "typescript": "5.9.3",
-    "vite": "6.4.5",
+    "vite": "6.4.6",
     "vitest": "4.1.11"
   },
   "eslintConfig": {
