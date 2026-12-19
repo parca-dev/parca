@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -284,6 +285,9 @@ func (s *ProfileColumnStore) WriteArrow(ctx context.Context, req *profilestorepb
 	defer c.Release()
 
 	for r.Next() {
+		if err := ctx.Err(); err != nil {
+			return nil, contextError(err)
+		}
 		rec := r.RecordBatch()
 		level.Debug(s.logger).Log("msg", "received arrow record", "rows", rec.NumRows())
 
@@ -308,6 +312,10 @@ func (s *ProfileColumnStore) WriteArrow(ctx context.Context, req *profilestorepb
 		return nil, status.Errorf(codes.InvalidArgument, "validate record: %v", err)
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, contextError(err)
+	}
+
 	ir, err := c.NewRecord(ctx)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "build internal record: %v", err)
@@ -318,11 +326,24 @@ func (s *ProfileColumnStore) WriteArrow(ctx context.Context, req *profilestorepb
 		return &profilestorepb.WriteArrowResponse{}, nil
 	}
 
+	// Converting a large upload can outlast the caller's deadline; storing it then only wastes the backend's time.
+	if err := ctx.Err(); err != nil {
+		return nil, contextError(err)
+	}
+
 	if err := s.ingester.Ingest(ctx, ir); err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to ingest record: %v", err)
 	}
 
 	return &profilestorepb.WriteArrowResponse{}, nil
+}
+
+// contextError converts the error of a cancelled or expired request context to its gRPC status.
+func contextError(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return status.Error(codes.DeadlineExceeded, err.Error())
+	}
+	return status.Error(codes.Canceled, err.Error())
 }
 
 type recordKind int
@@ -460,6 +481,10 @@ func (s *ProfileColumnStore) write(ctx context.Context, server profilestorepb.Pr
 
 	if ir.NumRows() == 0 {
 		return nil
+	}
+
+	if err := ctx.Err(); err != nil {
+		return contextError(err)
 	}
 
 	if err := s.ingester.Ingest(ctx, ir); err != nil {

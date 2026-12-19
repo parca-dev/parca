@@ -27,6 +27,9 @@ import (
 	"github.com/parca-dev/parca/pkg/profile"
 )
 
+// cancelCheckRows is how many rows Ingest converts between checks for a cancelled context.
+const cancelCheckRows = 1024
+
 // Ingester implements the ingester.Ingester interface for ClickHouse.
 type Ingester struct {
 	logger log.Logger
@@ -48,10 +51,22 @@ func (i *Ingester) Ingest(ctx context.Context, record arrow.RecordBatch) error {
 		return nil
 	}
 
+	// A request whose caller has gone needs no ClickHouse connection.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	batch, err := i.client.PrepareBatch(ctx, InsertSQL(i.client.Database(), i.client.Table()))
 	if err != nil {
 		return fmt.Errorf("failed to prepare batch: %w", err)
 	}
+	// Abort returns the batch's connection to the pool on every path that does not reach Send.
+	sent := false
+	defer func() {
+		if !sent {
+			_ = batch.Abort()
+		}
+	}()
 
 	schema := record.Schema()
 
@@ -78,6 +93,13 @@ func (i *Ingester) Ingest(ctx context.Context, record arrow.RecordBatch) error {
 	}
 
 	for row := 0; row < int(record.NumRows()); row++ {
+		// Converting rows holds a pooled connection, so stop once the caller has gone.
+		if row%cancelCheckRows == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+
 		// Extract profile metadata
 		name := getStringValue(record, nameIdx, row)
 		sampleType := getStringValue(record, sampleTypeIdx, row)
@@ -135,6 +157,7 @@ func (i *Ingester) Ingest(ctx context.Context, record arrow.RecordBatch) error {
 		}
 	}
 
+	sent = true
 	if err := batch.Send(); err != nil {
 		return fmt.Errorf("failed to send batch: %w", err)
 	}
