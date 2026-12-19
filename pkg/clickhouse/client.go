@@ -55,6 +55,11 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 		opts.TLS = &tls.Config{}
 	}
 
+	// Compress the blocks sent both ways. Merge queries return the stack of every sample, whose mapping files and
+	// function names repeat on almost every row, so their results shrink many times over and spend far less time
+	// on the network. Every ClickHouse server supports LZ4 on the native protocol.
+	opts.Compression = &clickhouse.Compression{Method: clickhouse.CompressionLZ4}
+
 	conn, err := clickhouse.Open(opts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open ClickHouse connection: %w", err)
