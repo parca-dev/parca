@@ -53,7 +53,7 @@ overrides:
   esbuild@<=0.24.2: 0.25.0
   fast-uri@>=3.0.0 <3.1.6: 3.1.9
   follow-redirects@<=1.15.11: 1.16.3
-  form-data@>=3.0.0 <3.0.5: 3.0.5
+  form-data@>=3.0.0 <3.0.5: 3.0.6
   form-data@>=4.0.0 <4.0.6: 4.0.6
   http-proxy-middleware@<2.0.10: 2.0.12
   ip-address@<=10.3.0: 10.7.7
@@ -7689,8 +7689,8 @@ packages:
     resolution: {integrity: sha512-yDYSgNMraqvnxiEXO4hi88+YZxaHC6QKzb5N84iRCTDeRO7ZALpir/lVmf/uXUhnwUr2O4HU8s/n6x+yNjQkHw==}
     engines: {node: '>= 14.17'}
 
-  form-data@3.0.5:
-    resolution: {integrity: sha512-j23EibVLnp4zNXGW7LjryXYa2X6U/M96yoOX+ybZxwkYajdxRNEqYY3zhh7y0i6kfISKS2jr+EJq1YTUDEv5+w==}
+  form-data@3.0.6:
+    resolution: {integrity: sha512-YQnCyTB/cBPL5n6gEv4M2kcbjMNzRJKO+Ax3tMcFg9VivDd7cA5QV92cgDczeqBYBvsD2EMlFFXpCUGku1lE6g==}
     engines: {node: '>= 6'}
 
   form-data@4.0.6:
@@ -23107,7 +23107,7 @@ snapshots:
 
   form-data-encoder@2.1.4: {}
 
-  form-data@3.0.5:
+  form-data@3.0.6:
     dependencies:
       asynckit: 0.4.0
       combined-stream: 1.0.8
@@ -25213,7 +25213,7 @@ snapshots:
       decimal.js: 10.6.0
       domexception: 2.0.1
       escodegen: 2.1.0
-      form-data: 3.0.5
+      form-data: 3.0.6
       html-encoding-sniffer: 2.0.1
       http-proxy-agent: 4.0.1(supports-color@7.2.0)
       https-proxy-agent: 5.0.1(supports-color@7.2.0)
