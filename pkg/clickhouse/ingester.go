@@ -27,17 +27,26 @@ import (
 	"github.com/parca-dev/parca/pkg/profile"
 )
 
+// defaultFlushBytes is roughly how much row data Ingest appends before it sends the rows so far to ClickHouse as
+// one block. A record expands a lot on the way in, because every sample repeats its frames' file and function
+// names, and ClickHouse holds a whole block in memory while it writes it. Without a bound, one large record made a
+// single block that went over ClickHouse's per-query memory limit. ClickHouse squashes small blocks of one INSERT
+// back up to min_insert_block_size_bytes before it writes parts, so flushing more often does not add parts.
+const defaultFlushBytes = 64 << 20
+
 // Ingester implements the ingester.Ingester interface for ClickHouse.
 type Ingester struct {
-	logger log.Logger
-	client *Client
+	logger     log.Logger
+	client     *Client
+	flushBytes int
 }
 
 // NewIngester creates a new ClickHouse ingester.
 func NewIngester(logger log.Logger, client *Client) *Ingester {
 	return &Ingester{
-		logger: logger,
-		client: client,
+		logger:     logger,
+		client:     client,
+		flushBytes: defaultFlushBytes,
 	}
 }
 
@@ -77,6 +86,7 @@ func (i *Ingester) Ingest(ctx context.Context, record arrow.RecordBatch) error {
 		}
 	}
 
+	pending := 0
 	for row := 0; row < int(record.NumRows()); row++ {
 		// Extract profile metadata
 		name := getStringValue(record, nameIdx, row)
@@ -133,6 +143,14 @@ func (i *Ingester) Ingest(ctx context.Context, record arrow.RecordBatch) error {
 			level.Error(i.logger).Log("msg", "failed to append row to batch", "err", err)
 			return fmt.Errorf("failed to append row to batch: %w", err)
 		}
+
+		pending += rowSize(name, sampleType, sampleUnit, periodType, periodUnit, labels, stacktraceData)
+		if pending >= i.flushBytes {
+			if err := batch.Flush(); err != nil {
+				return fmt.Errorf("failed to flush batch: %w", err)
+			}
+			pending = 0
+		}
 	}
 
 	if err := batch.Send(); err != nil {
@@ -140,6 +158,23 @@ func (i *Ingester) Ingest(ctx context.Context, record arrow.RecordBatch) error {
 	}
 
 	return nil
+}
+
+// rowSize estimates how many bytes a row adds to a ClickHouse block: the string lengths plus 8 bytes for every
+// number, including the five fixed numeric columns and the six numbers each frame carries.
+func rowSize(name, sampleType, sampleUnit, periodType, periodUnit string, labels map[string]string, st StacktraceData) int {
+	n := len(name) + len(sampleType) + len(sampleUnit) + len(periodType) + len(periodUnit) + 5*8
+	for k, v := range labels {
+		n += len(k) + len(v)
+	}
+	n += 8 * (len(st.Addresses) + len(st.MappingStarts) + len(st.MappingLimits) + len(st.MappingOffsets) +
+		len(st.LineNumbers) + len(st.FunctionStartLines))
+	for _, strs := range [][]string{st.MappingFiles, st.MappingBuildIDs, st.FunctionNames, st.FunctionSystemNames, st.FunctionFilenames} {
+		for _, s := range strs {
+			n += len(s)
+		}
+	}
+	return n
 }
 
 // StacktraceData holds the extracted stacktrace information for a single sample.
