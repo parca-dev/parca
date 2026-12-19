@@ -14,6 +14,7 @@
 package cache
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -156,5 +157,44 @@ func TestLRUCacheWithEvictionTTL(t *testing.T) {
 	_, ok = c.Get("key3")
 	if ok {
 		t.Errorf("expected key3 to be evicted, but was still present")
+	}
+}
+
+// Get moves the entry to the front of the LRU list, so concurrent Gets must
+// not share a read lock; a corrupted list panics on the next eviction.
+func TestLRUCachesConcurrentGetAndAdd(t *testing.T) {
+	type getAdder interface {
+		Get(key int) (int, bool)
+		Add(key, value int)
+	}
+	const size = 8
+	withEviction, err := NewLRUWithEviction[int, int](prometheus.NewRegistry(), size, func(int, int) {})
+	require.NoError(t, err)
+	caches := map[string]getAdder{
+		"LRUCache":                NewLRUCache[int, int](prometheus.NewRegistry(), size),
+		"LRUWithEviction":         withEviction,
+		"LRUCacheWithTTL":         NewLRUCacheWithTTL[int, int](prometheus.NewRegistry(), size, time.Hour),
+		"LRUCacheWithEvictionTTL": NewLRUCacheWithEvictionTTL[int, int](prometheus.NewRegistry(), size, time.Hour, func(int, int) {}),
+	}
+	for name, c := range caches {
+		t.Run(name, func(t *testing.T) {
+			for i := 0; i < size; i++ {
+				c.Add(i, i)
+			}
+			var wg sync.WaitGroup
+			for g := 0; g < 8; g++ {
+				wg.Add(1)
+				go func(g int) {
+					defer wg.Done()
+					for i := 0; i < 20000; i++ {
+						key := (g*31 + i) % (2 * size)
+						if _, ok := c.Get(key); !ok {
+							c.Add(key, i)
+						}
+					}
+				}(g)
+			}
+			wg.Wait()
+		})
 	}
 }
