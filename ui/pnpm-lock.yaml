@@ -72,7 +72,7 @@ overrides:
   tmp@<0.2.6: 0.2.7
   undici@<6.28.0: 6.29.2
   uuid@<11.1.1: 11.1.1
-  webpack-dev-server@<=5.2.5: 5.2.6
+  webpack-dev-server@<=5.2.5: 5.2.7
   websocket-driver@<0.7.5: 0.8.3
   ws@>=7.0.0 <7.5.11: 7.5.14
   ws@>=8.0.0 <8.21.0: 8.23.0
@@ -3543,7 +3543,7 @@ packages:
       sockjs-client: ^1.4.0
       type-fest: '>=0.17.0 <5.0.0'
       webpack: '>=4.43.0 <6.0.0'
-      webpack-dev-server: 5.2.6
+      webpack-dev-server: 5.2.7
       webpack-hot-middleware: 2.x
       webpack-plugin-serve: 0.x || 1.x
     peerDependenciesMeta:
@@ -13737,8 +13737,8 @@ packages:
       webpack:
         optional: true
 
-  webpack-dev-server@5.2.6:
-    resolution: {integrity: sha512-HNLRmamRvVavZQ+avceZifmv8hmdUjg43t6MI4SqJDwFdW7RPQwH5vzGhDRZSX59SgfbeHhLnq3g+uooWo7pVw==}
+  webpack-dev-server@5.2.7:
+    resolution: {integrity: sha512-ryXhAEoe/BZlvk0iPNHrr9nsGtNBhC7viKO/tFISSpLjleFfSoi58hpOkN18iZRgwht1aMKVIVvrYgjYfYqSiA==}
     engines: {node: '>= 18.12.0'}
     hasBin: true
     peerDependencies:
@@ -17934,7 +17934,7 @@ snapshots:
 
   '@pkgr/core@0.3.6': {}
 
-  '@pmmmwh/react-refresh-webpack-plugin@0.5.17(react-refresh@0.11.0)(type-fest@4.41.0)(webpack-dev-server@5.2.6(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3)))(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))':
+  '@pmmmwh/react-refresh-webpack-plugin@0.5.17(react-refresh@0.11.0)(type-fest@4.41.0)(webpack-dev-server@5.2.7(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3)))(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))':
     dependencies:
       ansi-html: 0.0.9
       core-js-pure: 3.51.0
@@ -17947,7 +17947,7 @@ snapshots:
       webpack: 5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3)
     optionalDependencies:
       type-fest: 4.41.0
-      webpack-dev-server: 5.2.6(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))
+      webpack-dev-server: 5.2.7(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))
 
   '@polka/url@1.0.0-next.29': {}
 
@@ -28776,7 +28776,7 @@ snapshots:
   react-scripts@5.0.1(@babel/plugin-syntax-flow@7.29.7(@babel/core@7.29.19(supports-color@7.2.0)))(@babel/plugin-transform-react-jsx@7.29.17(@babel/core@7.29.19(supports-color@7.2.0))(supports-color@7.2.0))(@swc/core@1.15.10)(@types/babel__core@7.20.5)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(debug@4.4.3(supports-color@7.2.0))(esbuild@0.25.0)(eslint@8.45.0(supports-color@7.2.0))(html-minifier-terser@6.1.0)(react@18.2.0)(sass@1.90.0)(supports-color@7.2.0)(svgo@2.8.4)(ts-node@10.9.2(@swc/core@1.15.10)(@types/node@18.19.130)(typescript@5.9.3))(type-fest@4.41.0)(typescript@4.9.5)(uglify-js@3.19.3):
     dependencies:
       '@babel/core': 7.29.19(supports-color@7.2.0)
-      '@pmmmwh/react-refresh-webpack-plugin': 0.5.17(react-refresh@0.11.0)(type-fest@4.41.0)(webpack-dev-server@5.2.6(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3)))(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))
+      '@pmmmwh/react-refresh-webpack-plugin': 0.5.17(react-refresh@0.11.0)(type-fest@4.41.0)(webpack-dev-server@5.2.7(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3)))(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))
       '@svgr/webpack': 5.5.0(supports-color@7.2.0)
       babel-jest: 27.5.1(@babel/core@7.29.19(supports-color@7.2.0))(supports-color@7.2.0)
       babel-loader: 8.4.1(@babel/core@7.29.19(supports-color@7.2.0))(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))
@@ -28820,7 +28820,7 @@ snapshots:
       tailwindcss: 3.2.4(postcss@8.5.35)(ts-node@10.9.2(@swc/core@1.15.10)(@types/node@18.19.130)(typescript@5.9.3))
       terser-webpack-plugin: 5.6.1(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(uglify-js@3.19.3)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))
       webpack: 5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3)
-      webpack-dev-server: 5.2.6(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))
+      webpack-dev-server: 5.2.7(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))
       webpack-manifest-plugin: 4.1.1(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))
       workbox-webpack-plugin: 6.6.0(@types/babel__core@7.20.5)(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3))
     optionalDependencies:
@@ -30947,7 +30947,7 @@ snapshots:
     optionalDependencies:
       webpack: 5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3)
 
-  webpack-dev-server@5.2.6(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3)):
+  webpack-dev-server@5.2.7(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(webpack@5.112.2(@swc/core@1.15.10)(clean-css@5.3.3)(cssnano@5.1.15(postcss@8.5.35))(csso@4.2.0)(esbuild@0.25.0)(html-minifier-terser@6.1.0)(postcss@8.5.35)(svgo@2.8.4)(uglify-js@3.19.3)):
     dependencies:
       '@types/bonjour': 3.5.13
       '@types/connect-history-api-fallback': 1.5.4
