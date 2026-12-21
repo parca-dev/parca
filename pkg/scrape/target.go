@@ -19,6 +19,7 @@ import (
 	"hash/fnv"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -382,9 +383,9 @@ func targetsFromGroup(tg *targetgroup.Group, cfg *config.ScrapeConfig, targets [
 				return nil, fmt.Errorf("instance %d in group %s: %s", i, tg, err)
 			}
 			if !lset.IsEmpty() || !origLabels.IsEmpty() {
-				params := cfg.Params
-				if params == nil {
-					params = url.Values{}
+				params := make(url.Values, len(cfg.Params))
+				for key, values := range cfg.Params {
+					params[key] = slices.Clone(values)
 				}
 
 				if pcfg, found := cfg.ProfilingConfig.PprofConfig[profType]; found && pcfg.Delta {
