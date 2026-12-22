@@ -504,7 +504,9 @@ func (c *cachedLiner) PCToLines(ctx context.Context, pc uint64) ([]profile.Locat
 
 func (c *cachedLiner) newConcreteLiner(filepath string, _ *elf.File, quality *debuginfopb.DebuginfoQuality) (liner, error) {
 	switch {
-	case c.externalAddr2linePath != "":
+	// External addr2line tools read DWARF and symbol tables, not .gopclntab, so
+	// Go binaries that only have .gopclntab must use the Go liner.
+	case c.externalAddr2linePath != "" && (quality.HasDwarf || !quality.HasGoPclntab):
 		level.Debug(c.logger).Log("msg", fmt.Sprintf("using external addr2line liner with binary: %s", c.externalAddr2linePath))
 		return c.newExternalExecutableLiner(filepath)
 	case quality.HasDwarf:
