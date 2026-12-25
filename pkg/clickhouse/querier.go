@@ -646,15 +646,26 @@ func (q *Querier) queryMergeRange(
 	invertCallStacks bool,
 ) ([]arrow.RecordBatch, error) {
 	if q.mergeLocationIDs {
-		loadLocations, release := q.mergeLocationLoader(ctx, where, args)
-		defer release()
-		records, err := q.queryCompactMerge(ctx, where, args, groupByLabels, invertCallStacks, loadLocations)
-		if !errors.Is(err, errMergeLocationDictionary) {
-			return records, err
-		}
-		level.Debug(q.logger).Log("msg", "retrying merge with full stack locations", "err", err)
+		return q.withMergeLocations(ctx, where, args, func(ctx context.Context, loadLocations func() (*mergeLocationTable, error)) ([]arrow.RecordBatch, error) {
+			records, err := q.queryCompactMerge(ctx, where, args, groupByLabels, invertCallStacks, loadLocations)
+			if !errors.Is(err, errMergeLocationDictionary) {
+				return records, err
+			}
+			level.Debug(q.logger).Log("msg", "retrying merge with full stack locations", "err", err)
+			return q.queryFullMerge(ctx, queryDuration, where, args, groupByLabels, invertCallStacks)
+		})
 	}
+	return q.queryFullMerge(ctx, queryDuration, where, args, groupByLabels, invertCallStacks)
+}
 
+func (q *Querier) queryFullMerge(
+	ctx context.Context,
+	queryDuration int64,
+	where string,
+	args []any,
+	groupByLabels string,
+	invertCallStacks bool,
+) ([]arrow.RecordBatch, error) {
 	// Query aggregates by stacktrace, period, and optional labels.
 	// Period is grouped by (like FrostDB's ColumnPeriod in selectMerge).
 	// Duration uses the query time range for per-second calculation (matching FrostDB).

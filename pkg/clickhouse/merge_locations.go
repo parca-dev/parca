@@ -19,13 +19,13 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"sync"
 
 	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/apache/arrow-go/v18/arrow/array"
 	"github.com/apache/arrow-go/v18/arrow/compute"
 	"github.com/apache/arrow-go/v18/arrow/compute/exec"
 	"github.com/apache/arrow-go/v18/arrow/memory"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/parca-dev/parca/pkg/profile"
 )
@@ -112,19 +112,50 @@ func (q *Querier) queryMergeLocationSamples(ctx context.Context, where string, a
 	return samples, nil
 }
 
-// mergeLocationLoader lets the ranges of a merge share one location table.
-func (q *Querier) mergeLocationLoader(ctx context.Context, where string, args []any) (func() (*mergeLocationTable, error), func()) {
+func (q *Querier) withMergeLocations(
+	ctx context.Context,
+	where string,
+	args []any,
+	run func(context.Context, func() (*mergeLocationTable, error)) ([]arrow.RecordBatch, error),
+) ([]arrow.RecordBatch, error) {
+	group, ctx := errgroup.WithContext(ctx)
+	ready := make(chan struct{})
 	var table *mergeLocationTable
-	load := sync.OnceValues(func() (*mergeLocationTable, error) {
-		var err error
-		table, err = q.queryMergeLocationTable(ctx, where, args)
-		return table, err
-	})
-	return load, func() {
-		if table != nil {
-			table.record.Release()
+	var tableErr error
+	group.Go(func() error {
+		defer close(ready)
+		table, tableErr = q.queryMergeLocationTable(ctx, where, args)
+		if errors.Is(tableErr, errMergeLocationDictionary) {
+			return nil
 		}
+		return tableErr
+	})
+
+	var records []arrow.RecordBatch
+	group.Go(func() error {
+		var err error
+		records, err = run(ctx, func() (*mergeLocationTable, error) {
+			select {
+			case <-ready:
+				return table, tableErr
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		})
+		return err
+	})
+
+	err := group.Wait()
+	if table != nil {
+		table.record.Release()
 	}
+	if err != nil {
+		for _, record := range records {
+			record.Release()
+		}
+		return nil, err
+	}
+	return records, nil
 }
 
 func (q *Querier) queryMergeLocationTable(ctx context.Context, where string, args []any) (*mergeLocationTable, error) {

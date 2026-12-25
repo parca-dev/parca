@@ -16,8 +16,10 @@ package clickhouse
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,14 +36,23 @@ import (
 
 type locationMergeConn struct {
 	driver.Conn
-	compact [][]any
-	table   [][]any
-	legacy  [][]any
-	queries []string
+	compact     [][]any
+	table       [][]any
+	legacy      [][]any
+	mu          sync.Mutex
+	queries     []string
+	beforeQuery func(context.Context, string, []any) error
 }
 
-func (c *locationMergeConn) Query(_ context.Context, query string, _ ...any) (driver.Rows, error) {
+func (c *locationMergeConn) Query(ctx context.Context, query string, args ...any) (driver.Rows, error) {
+	c.mu.Lock()
 	c.queries = append(c.queries, query)
+	c.mu.Unlock()
+	if c.beforeQuery != nil {
+		if err := c.beforeQuery(ctx, query, args); err != nil {
+			return nil, err
+		}
+	}
 	switch {
 	case strings.Contains(query, "GROUP BY location_ids"):
 		return &locationMergeRows{data: c.compact}, nil
@@ -148,14 +159,54 @@ func TestCompactMergeMatchesFullStackRecords(t *testing.T) {
 			got := merge(true)
 			require.JSONEq(t, string(want), string(got))
 			require.Contains(t, string(got), base64.StdEncoding.EncodeToString([]byte("inlined")))
-			require.Contains(t, conn.queries[1], "GROUP BY location_ids, period, CAST(labels.service AS String)")
-			require.Contains(t, conn.queries[2], "ARRAY JOIN arrayZip")
+			require.True(t, strings.Contains(conn.queries[1], "GROUP BY location_ids, period, CAST(labels.service AS String)") ||
+				strings.Contains(conn.queries[2], "GROUP BY location_ids, period, CAST(labels.service AS String)"))
+			require.True(t, strings.Contains(conn.queries[1], "ARRAY JOIN arrayZip") ||
+				strings.Contains(conn.queries[2], "ARRAY JOIN arrayZip"))
 			if strings.HasPrefix(tc.name, "retry") {
 				require.Len(t, conn.queries, 4)
 				require.Equal(t, conn.queries[0], conn.queries[3])
 			} else {
 				require.Len(t, conn.queries, 3)
 			}
+		})
+	}
+}
+
+func TestCompactMergeOverlapsQueriesAndCancelsOnFailure(t *testing.T) {
+	for _, failingQuery := range []string{"stacks", "locations"} {
+		t.Run(failingQuery, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			started := make(chan struct{})
+			wantErr := errors.New("query failed")
+
+			conn := &locationMergeConn{
+				beforeQuery: func(ctx context.Context, query string, _ []any) error {
+					locations := strings.Contains(query, "ARRAY JOIN arrayZip")
+					if locations == (failingQuery == "locations") {
+						select {
+						case <-started:
+							return wantErr
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+					}
+					close(started)
+					<-ctx.Done()
+					return ctx.Err()
+				},
+			}
+			mem := memory.NewCheckedAllocator(memory.NewGoAllocator())
+			defer mem.AssertSize(t, 0)
+			q := NewQuerier(&Client{conn: conn}, log.NewNopLogger(), noop.NewTracerProvider().Tracer("test"),
+				mem, nil, WithMergeLocationIDs(true))
+
+			p, err := q.QueryMerge(ctx, "cpu:samples:count:cpu:nanoseconds:delta",
+				time.Unix(0, 100), time.Unix(0, 106), nil, false, "")
+			require.ErrorIs(t, err, wantErr)
+			require.Empty(t, p.Samples)
+			require.Len(t, conn.queries, 2)
 		})
 	}
 }
