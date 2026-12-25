@@ -20,10 +20,12 @@ import (
 	"testing"
 
 	"github.com/apache/arrow-go/v18/arrow/memory"
+	"github.com/google/go-cmp/cmp"
 	pprofprofile "github.com/google/pprof/profile"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/testing/protocmp"
 
 	metastorepb "github.com/parca-dev/parca/gen/proto/go/parca/metastore/v1alpha1"
 	pb "github.com/parca-dev/parca/gen/proto/go/parca/query/v1alpha1"
@@ -120,16 +122,16 @@ func TestGenerateFlamegraphTable(t *testing.T) {
 		{MappingIndex: 1, Lines: []*metastorepb.Line{{FunctionIndex: 4}}},
 		{MappingIndex: 1, Lines: []*metastorepb.Line{{FunctionIndex: 5}}},
 	}, fg.Locations)
-	require.Equal(t, []*metastorepb.Mapping{
+	require.Empty(t, cmp.Diff([]*metastorepb.Mapping{
 		{BuildIdStringIndex: 0, FileStringIndex: 1},
-	}, fg.Mapping)
-	require.Equal(t, []*metastorepb.Function{
+	}, fg.Mapping, protocmp.Transform()))
+	require.Empty(t, cmp.Diff([]*metastorepb.Function{
 		{NameStringIndex: 2, SystemNameStringIndex: 0, FilenameStringIndex: 0},
 		{NameStringIndex: 3, SystemNameStringIndex: 0, FilenameStringIndex: 0},
 		{NameStringIndex: 4, SystemNameStringIndex: 0, FilenameStringIndex: 0},
 		{NameStringIndex: 5, SystemNameStringIndex: 0, FilenameStringIndex: 0},
 		{NameStringIndex: 6, SystemNameStringIndex: 0, FilenameStringIndex: 0},
-	}, fg.Function)
+	}, fg.Function, protocmp.Transform()))
 
 	// Check the recursive flamegraph that references the tables above.
 
@@ -248,15 +250,15 @@ func TestGenerateFlamegraphTableTrimming(t *testing.T) {
 		// The following locations aren't referenced from the flame graph.
 		nil, nil, nil,
 	}, fg.Locations)
-	require.Equal(t, []*metastorepb.Mapping{
+	require.Empty(t, cmp.Diff([]*metastorepb.Mapping{
 		{BuildIdStringIndex: 0, FileStringIndex: 1},
-	}, fg.Mapping)
-	require.Equal(t, []*metastorepb.Function{
+	}, fg.Mapping, protocmp.Transform()))
+	require.Empty(t, cmp.Diff([]*metastorepb.Function{
 		{NameStringIndex: 2, SystemNameStringIndex: 0, FilenameStringIndex: 0},
 		{NameStringIndex: 3, SystemNameStringIndex: 0, FilenameStringIndex: 0},
 		// The following functions aren't referenced from the flame graph.
 		nil, nil, nil,
-	}, fg.Function)
+	}, fg.Function, protocmp.Transform()))
 
 	// Check the recursive flamegraph that references the tables above.
 
@@ -368,15 +370,15 @@ func TestGenerateFlamegraphTableMergeMappings(t *testing.T) {
 	require.Equal(t, 0, len(fg.Locations[3].Lines))
 	require.Equal(t, uint64(0x7), fg.Locations[3].Address)
 
-	require.Equal(t, []*metastorepb.Mapping{
+	require.Empty(t, cmp.Diff([]*metastorepb.Mapping{
 		{BuildIdStringIndex: 0, FileStringIndex: 1},
 		{BuildIdStringIndex: 0, FileStringIndex: 3},
-	}, fg.Mapping)
-	require.Equal(t, []*metastorepb.Function{{
+	}, fg.Mapping, protocmp.Transform()))
+	require.Empty(t, cmp.Diff([]*metastorepb.Function{{
 		NameStringIndex:       2,
 		SystemNameStringIndex: 0,
 		FilenameStringIndex:   0,
-	}}, fg.Function)
+	}}, fg.Function, protocmp.Transform()))
 
 	// Check the recursive flamegraph that references the tables above.
 
@@ -528,7 +530,7 @@ func TestGenerateFlamegraphTableWithInlined(t *testing.T) {
 	fg, err := GenerateFlamegraphTable(ctx, tracer, op, float32(0), NewTableConverterPool())
 	require.NoError(t, err)
 
-	require.Equal(t, []*metastorepb.Mapping{}, fg.GetMapping())
+	require.Empty(t, fg.GetMapping())
 
 	require.Equal(t, []string{
 		"",
@@ -541,7 +543,7 @@ func TestGenerateFlamegraphTableWithInlined(t *testing.T) {
 		"internal/poll.(*pollDesc).wait",
 	}, fg.GetStringTable())
 
-	require.Equal(t, []*metastorepb.Function{{
+	require.Empty(t, cmp.Diff([]*metastorepb.Function{{
 		NameStringIndex:       1,
 		SystemNameStringIndex: 1,
 		FilenameStringIndex:   2,
@@ -557,7 +559,7 @@ func TestGenerateFlamegraphTableWithInlined(t *testing.T) {
 		NameStringIndex:       7,
 		SystemNameStringIndex: 7,
 		FilenameStringIndex:   6,
-	}}, fg.GetFunction())
+	}}, fg.GetFunction(), protocmp.Transform()))
 
 	require.Equal(t, []*metastorepb.Location{{
 		Address:      94658718830132,
@@ -686,7 +688,7 @@ func TestGenerateFlamegraphTableWithInlinedExisting(t *testing.T) {
 		"internal/poll.(*pollDesc).wait",
 	}, fg.GetStringTable())
 
-	require.Equal(t, []*metastorepb.Function{{
+	require.Empty(t, cmp.Diff([]*metastorepb.Function{{
 		NameStringIndex:       1,
 		SystemNameStringIndex: 1,
 		FilenameStringIndex:   2,
@@ -702,7 +704,7 @@ func TestGenerateFlamegraphTableWithInlinedExisting(t *testing.T) {
 		NameStringIndex:       7,
 		SystemNameStringIndex: 7,
 		FilenameStringIndex:   6,
-	}}, fg.GetFunction())
+	}}, fg.GetFunction(), protocmp.Transform()))
 
 	require.Equal(t, []*metastorepb.Location{{
 		Address:      94658718830132,
@@ -1075,17 +1077,17 @@ func TestFlamegraphTrimmingAndFiltering(t *testing.T) {
 		// The location isn't referenced from the flame graph.
 		nil,
 	}, fg.Locations)
-	require.Equal(t, []*metastorepb.Mapping{
+	require.Empty(t, cmp.Diff([]*metastorepb.Mapping{
 		{BuildIdStringIndex: 0, FileStringIndex: 1},
-	}, fg.Mapping)
-	require.Equal(t, []*metastorepb.Function{
+	}, fg.Mapping, protocmp.Transform()))
+	require.Empty(t, cmp.Diff([]*metastorepb.Function{
 		{NameStringIndex: 2, SystemNameStringIndex: 0, FilenameStringIndex: 0},
 		{NameStringIndex: 3, SystemNameStringIndex: 0, FilenameStringIndex: 0},
 		{NameStringIndex: 4, SystemNameStringIndex: 0, FilenameStringIndex: 0},
 		{NameStringIndex: 5, SystemNameStringIndex: 0, FilenameStringIndex: 0},
 		// The function isn't referenced from the flame graph.
 		nil,
-	}, fg.Function)
+	}, fg.Function, protocmp.Transform()))
 
 	// Check the recursive flamegraph that references the tables above.
 
@@ -1136,7 +1138,14 @@ func TestTableConverterMapping(t *testing.T) {
 	in := &metastorepb.Mapping{Id: "foo", File: "file", BuildId: "build"}
 	index := tc.AddMapping(in)
 	out := tc.GetMapping(index)
-	require.Equal(t, in, out)
+	require.Equal(t, in.Id, out.Id)
+	require.Empty(t, out.File)
+	require.Empty(t, out.BuildId)
+	require.Equal(t, "file", tc.GetString(out.FileStringIndex))
+	require.Equal(t, "build", tc.GetString(out.BuildIdStringIndex))
+	require.Equal(t, index, tc.AddMapping(in))
+	require.Equal(t, "file", in.File)
+	require.Equal(t, "build", in.BuildId)
 }
 
 func TestTableConverterFunction(t *testing.T) {
@@ -1155,7 +1164,18 @@ func TestTableConverterFunction(t *testing.T) {
 	}
 	index := tc.AddFunction(in)
 	out := tc.GetFunction(index)
-	require.Equal(t, in, out)
+	require.Equal(t, in.Id, out.Id)
+	require.Equal(t, in.StartLine, out.StartLine)
+	require.Empty(t, out.Name)
+	require.Empty(t, out.SystemName)
+	require.Empty(t, out.Filename)
+	require.Equal(t, "name", tc.GetString(out.NameStringIndex))
+	require.Equal(t, "systemname", tc.GetString(out.SystemNameStringIndex))
+	require.Equal(t, "filename", tc.GetString(out.FilenameStringIndex))
+	require.Equal(t, index, tc.AddFunction(in))
+	require.Equal(t, "name", in.Name)
+	require.Equal(t, "systemname", in.SystemName)
+	require.Equal(t, "filename", in.Filename)
 }
 
 func TestAddGetString(t *testing.T) {
