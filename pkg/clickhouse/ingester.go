@@ -15,9 +15,15 @@ package clickhouse
 
 import (
 	"context"
+	"database/sql/driver"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"strings"
+	"syscall"
 
+	ch "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/apache/arrow-go/v18/arrow/array"
 	"github.com/dennwc/varint"
@@ -47,11 +53,27 @@ func (i *Ingester) Ingest(ctx context.Context, record arrow.RecordBatch) error {
 	if record.NumRows() == 0 {
 		return nil
 	}
+	retry, err := i.ingestBatch(ctx, record)
+	if retry {
+		_, err = i.ingestBatch(ctx, record)
+	}
+	return err
+}
 
+func (i *Ingester) ingestBatch(ctx context.Context, record arrow.RecordBatch) (retry bool, err error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	batch, err := i.client.PrepareBatch(ctx, InsertSQL(i.client.Database(), i.client.Table()))
 	if err != nil {
-		return fmt.Errorf("failed to prepare batch: %w", err)
+		return retryablePrepareError(err), fmt.Errorf("failed to prepare batch: %w", err)
 	}
+	sent := false
+	defer func() {
+		if !sent {
+			_ = batch.Abort()
+		}
+	}()
 
 	schema := record.Schema()
 
@@ -131,15 +153,47 @@ func (i *Ingester) Ingest(ctx context.Context, record arrow.RecordBatch) error {
 		)
 		if err != nil {
 			level.Error(i.logger).Log("msg", "failed to append row to batch", "err", err)
-			return fmt.Errorf("failed to append row to batch: %w", err)
+			return false, fmt.Errorf("failed to append row to batch: %w", err)
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	sent = true
 	if err := batch.Send(); err != nil {
-		return fmt.Errorf("failed to send batch: %w", err)
+		return retryableFirstSendError(err), fmt.Errorf("failed to send batch: %w", err)
 	}
 
-	return nil
+	return false, nil
+}
+
+func retryablePrepareError(err error) bool {
+	if isContextError(err) {
+		return false
+	}
+	var exception *ch.Exception
+	if errors.As(err, &exception) {
+		const (
+			networkError = 210
+			aborted      = 236
+		)
+		return exception.Code == networkError || exception.Code == aborted
+	}
+	var networkErr *net.OpError
+	return errors.As(err, &networkErr) && !networkErr.Timeout() ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.ErrClosedPipe) ||
+		errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, driver.ErrBadConn)
+}
+
+func isContextError(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func retryableFirstSendError(err error) bool {
+	// Send can lose the response after ClickHouse accepts rows. ErrBadConn promises the operation wasn't performed.
+	return errors.Is(err, driver.ErrBadConn) && !isContextError(err)
 }
 
 // StacktraceData holds the extracted stacktrace information for a single sample.
