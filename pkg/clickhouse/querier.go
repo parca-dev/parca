@@ -15,6 +15,7 @@ package clickhouse
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -43,6 +44,18 @@ type Querier struct {
 	tracer     trace.Tracer
 	mem        memory.Allocator
 	symbolizer symbolizer.SymbolizationClient
+
+	mergeLocationIDs bool
+}
+
+// QuerierOption configures a Querier.
+type QuerierOption func(*Querier)
+
+// WithMergeLocationIDs enables a separate location dictionary for merge queries.
+func WithMergeLocationIDs(enabled bool) QuerierOption {
+	return func(q *Querier) {
+		q.mergeLocationIDs = enabled
+	}
 }
 
 // NewQuerier creates a new ClickHouse querier.
@@ -52,14 +65,19 @@ func NewQuerier(
 	tracer trace.Tracer,
 	mem memory.Allocator,
 	sym symbolizer.SymbolizationClient,
+	opts ...QuerierOption,
 ) *Querier {
-	return &Querier{
+	q := &Querier{
 		client:     client,
 		logger:     logger,
 		tracer:     tracer,
 		mem:        mem,
 		symbolizer: sym,
 	}
+	for _, opt := range opts {
+		opt(q)
+	}
+	return q
 }
 
 // Labels returns the unique label names within the given time range.
@@ -570,7 +588,6 @@ func (q *Querier) QueryMerge(
 		return profile.Profile{}, err
 	}
 
-	table := q.client.FullTableName()
 	startNanos := start.UnixNano()
 	endNanos := end.UnixNano()
 
@@ -598,11 +615,50 @@ func (q *Querier) QueryMerge(
 		groupByLabels = ", " + strings.Join(labels, ", ")
 	}
 
+	timeFilter, timeArgs := TimeRangeFilter(startNanos, endNanos)
+	where := profileFilter + " AND " + timeFilter
+	args := append([]any{}, profileArgs...)
+	args = append(args, timeArgs...)
+	if labelFilter != "" {
+		where += " AND " + labelFilter
+		args = append(args, labelArgs...)
+	}
+
+	records, err := q.queryMergeRange(ctx, endNanos-startNanos, where, args, groupByLabels, invertCallStacks)
+	if err != nil {
+		return profile.Profile{}, err
+	}
+
+	qp.Meta.Timestamp = startNanos
+
+	return profile.Profile{
+		Meta:    qp.Meta,
+		Samples: records,
+	}, nil
+}
+
+func (q *Querier) queryMergeRange(
+	ctx context.Context,
+	queryDuration int64,
+	where string,
+	args []any,
+	groupByLabels string,
+	invertCallStacks bool,
+) ([]arrow.RecordBatch, error) {
+	if q.mergeLocationIDs {
+		loadLocations, release := q.mergeLocationLoader(ctx, where, args)
+		defer release()
+		records, err := q.queryCompactMerge(ctx, where, args, groupByLabels, invertCallStacks, loadLocations)
+		if !errors.Is(err, errMergeLocationDictionary) {
+			return records, err
+		}
+		level.Debug(q.logger).Log("msg", "retrying merge with full stack locations", "err", err)
+	}
+
 	// Query aggregates by stacktrace, period, and optional labels.
 	// Period is grouped by (like FrostDB's ColumnPeriod in selectMerge).
 	// Duration uses the query time range for per-second calculation (matching FrostDB).
 	// Cast to Int64 explicitly to ensure correct type for Go scanning.
-	queryDuration := endNanos - startNanos
 	sqlQuery := fmt.Sprintf(`
 		SELECT
 			stacktrace.address,
@@ -622,17 +678,7 @@ func (q *Querier) QueryMerge(
 			period as sample_period
 		FROM %s
 		WHERE %s
-		  AND time_nanos >= ? AND time_nanos <= ?
-	`, queryDuration, table, profileFilter)
-
-	// Build args in the correct order matching placeholder positions
-	args := append([]interface{}{}, profileArgs...)
-	args = append(args, startNanos, endNanos)
-
-	if labelFilter != "" {
-		sqlQuery += " AND " + labelFilter
-		args = append(args, labelArgs...)
-	}
+	`, queryDuration, q.client.FullTableName(), where)
 
 	sqlQuery += fmt.Sprintf(`
 		GROUP BY
@@ -653,22 +699,10 @@ func (q *Querier) QueryMerge(
 
 	rows, err := q.client.Query(ctx, sqlQuery, args...)
 	if err != nil {
-		return profile.Profile{}, fmt.Errorf("failed to execute query merge: %w", err)
+		return nil, fmt.Errorf("failed to execute query merge: %w", err)
 	}
 	defer rows.Close()
-
-	// Build Arrow record from results
-	records, err := q.rowsToArrowRecords(ctx, rows, invertCallStacks)
-	if err != nil {
-		return profile.Profile{}, err
-	}
-
-	qp.Meta.Timestamp = startNanos
-
-	return profile.Profile{
-		Meta:    qp.Meta,
-		Samples: records,
-	}, nil
+	return q.rowsToArrowRecords(ctx, rows, invertCallStacks)
 }
 
 // GetProfileMetadataMappings returns unique mapping files for the given query.
@@ -837,9 +871,7 @@ func (q *Querier) rowsToArrowRecords(
 	_, span := q.tracer.Start(ctx, "ClickHouse/rowsToArrowRecords")
 	defer span.End()
 
-	// First pass: collect all sample data and build symbolization requests
 	var samples []sampleData
-	locationIndex := make(map[string]map[uint64]*profile.Location) // buildID -> address -> location
 
 	for rows.Next() {
 		var s sampleData
@@ -864,7 +896,17 @@ func (q *Querier) rowsToArrowRecords(
 		}
 
 		samples = append(samples, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating rows: %w", err)
+	}
 
+	return q.samplesToArrowRecords(ctx, samples, invertCallStacks)
+}
+
+func (q *Querier) samplesToArrowRecords(ctx context.Context, samples []sampleData, invertCallStacks bool) ([]arrow.RecordBatch, error) {
+	locationIndex := make(map[string]map[uint64]*profile.Location) // buildID -> address -> location
+	for _, s := range samples {
 		// Collect locations that need symbolization
 		for i := 0; i < len(s.addresses); i++ {
 			buildID := ""
@@ -909,10 +951,6 @@ func (q *Querier) rowsToArrowRecords(
 				}
 			}
 		}
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating rows: %w", err)
 	}
 
 	// Call symbolizer for each build ID
@@ -1002,6 +1040,7 @@ func (q *Querier) rowsToArrowRecords(
 				for _, line := range symbolizedLoc.Lines {
 					w.Line.Append(true)
 					w.LineNumber.Append(line.Line)
+					w.ColumnNumber.AppendNull()
 					if line.Function != nil {
 						if err := w.FunctionName.Append([]byte(line.Function.Name)); err != nil {
 							level.Error(q.logger).Log("msg", "failed to append function name", "err", err)
@@ -1025,6 +1064,7 @@ func (q *Querier) rowsToArrowRecords(
 				w.Lines.Append(true)
 				w.Line.Append(true)
 				w.LineNumber.Append(s.lineNumbers[idx])
+				w.ColumnNumber.AppendNull()
 				if err := w.FunctionName.Append([]byte(s.functionNames[idx])); err != nil {
 					level.Error(q.logger).Log("msg", "failed to append function name", "err", err)
 				}
