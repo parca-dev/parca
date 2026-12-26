@@ -185,6 +185,8 @@ type FlagsClickHouse struct {
 	Password string `kong:"help='ClickHouse password.',default='',env='PARCA_CLICKHOUSE_PASSWORD',hidden=''"`
 	Table    string `kong:"help='ClickHouse table name for profile data.',default='stacktraces',hidden=''"`
 	Secure   bool   `kong:"help='Use TLS for ClickHouse connection.',default='false',hidden=''"`
+
+	SkipSchemaCreation bool `kong:"help='Do not create the ClickHouse database and table at startup, for a schema managed outside Parca such as a distributed table on a cluster.',default='false',hidden=''"`
 }
 
 // FlagsHidden contains hidden flags intended only for debugging or experimental features.
@@ -350,6 +352,8 @@ func Run(ctx context.Context, logger log.Logger, reg *prometheus.Registry, flags
 			Password: flags.Hidden.ClickHouse.Password,
 			Table:    flags.Hidden.ClickHouse.Table,
 			Secure:   flags.Hidden.ClickHouse.Secure,
+
+			SkipSchemaCreation: flags.Hidden.ClickHouse.SkipSchemaCreation,
 		})
 		if err != nil {
 			level.Error(logger).Log("msg", "failed to connect to ClickHouse", "err", err)
