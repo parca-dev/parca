@@ -53,6 +53,8 @@ func NewArrowToProfileConverter(
 	}
 }
 
+// Convert builds a profile whose locations, mappings and functions may be shared
+// by multiple samples. Report builders must treat them as read-only.
 func (c *ArrowToProfileConverter) Convert(
 	ctx context.Context,
 	p profile.Profile,
@@ -74,66 +76,7 @@ func (c *ArrowToProfileConverter) Convert(
 		locationOffsets := locations.Offsets()[locations.Offset() : locations.Offset()+1+locations.Len()] // Adjust offsets by the data offset. This happens if this list is a slice of a larger list.
 		location := locations.ListValues().(*array.Struct)
 
-		// Use name-based field lookup for location fields
-		var address *array.Uint64
-		var mappingStart, mappingLimit, mappingOffset *array.Uint64
-		var mappingFile, mappingBuildID *array.Dictionary
-		var mappingFileDict, mappingBuildIDDict *array.Binary
-		var lines *array.List
-
-		locationType := location.DataType().(*arrow.StructType)
-		for i := 0; i < locationType.NumFields(); i++ {
-			field := locationType.Field(i)
-			switch field.Name {
-			case "address":
-				address = location.Field(i).(*array.Uint64)
-			case "mapping_start":
-				mappingStart = location.Field(i).(*array.Uint64)
-			case "mapping_limit":
-				mappingLimit = location.Field(i).(*array.Uint64)
-			case "mapping_offset":
-				mappingOffset = location.Field(i).(*array.Uint64)
-			case "mapping_file":
-				mappingFile = location.Field(i).(*array.Dictionary)
-				mappingFileDict = mappingFile.Dictionary().(*array.Binary)
-			case "mapping_build_id":
-				mappingBuildID = location.Field(i).(*array.Dictionary)
-				mappingBuildIDDict = mappingBuildID.Dictionary().(*array.Binary)
-			case "lines":
-				lines = location.Field(i).(*array.List)
-			}
-		}
-
-		lineOffsets := lines.Offsets()[lines.Offset() : lines.Offset()+1+lines.Len()] // Adjust offsets by the data offset. This happens if this list is a slice of a larger list.
-		line := lines.ListValues().(*array.Struct)
-
-		// Use name-based field lookup for line fields
-		var lineNumber *array.Int64
-		var lineFunctionName, lineFunctionSystemName, lineFunctionFilename *array.Dictionary
-		var lineFunctionNameDict, lineFunctionSystemNameDict, lineFunctionFilenameDict *array.Binary
-		var lineFunctionStartLine *array.Int64
-
-		lineType := line.DataType().(*arrow.StructType)
-		for i := 0; i < lineType.NumFields(); i++ {
-			field := lineType.Field(i)
-			switch field.Name {
-			case "line":
-				lineNumber = line.Field(i).(*array.Int64)
-			case "column":
-				// Column field exists but not used in this code path
-			case "function_name":
-				lineFunctionName = line.Field(i).(*array.Dictionary)
-				lineFunctionNameDict = lineFunctionName.Dictionary().(*array.Binary)
-			case "function_system_name":
-				lineFunctionSystemName = line.Field(i).(*array.Dictionary)
-				lineFunctionSystemNameDict = lineFunctionSystemName.Dictionary().(*array.Binary)
-			case "function_filename":
-				lineFunctionFilename = line.Field(i).(*array.Dictionary)
-				lineFunctionFilenameDict = lineFunctionFilename.Dictionary().(*array.Binary)
-			case "function_start_line":
-				lineFunctionStartLine = line.Field(i).(*array.Int64)
-			}
-		}
+		decoder := newLocationDecoder(location)
 
 		indices = schema.FieldIndices("value")
 		if len(indices) != 1 {
@@ -171,31 +114,25 @@ func (c *ArrowToProfileConverter) Convert(
 			lOffsetEnd := locationOffsets[i+1]
 			stacktrace := make([]*profile.Location, 0, lOffsetEnd-lOffsetStart)
 			for j := int(lOffsetStart); j < int(lOffsetEnd); j++ {
-				if locations.ListValues().IsNull(j) { // Ignore null locations; they have been filtered out.
+				if location.IsNull(j) {
+					continue
+				}
+				k, lineStart := decoder.fields(j)
+				if loc := decoder.locations[k]; loc != nil {
+					stacktrace = append(stacktrace, loc)
 					continue
 				}
 
-				llOffsetStart := lineOffsets[j]
-				llOffsetEnd := lineOffsets[j+1]
-				lines := make([]profile.LocationLine, 0, llOffsetEnd-llOffsetStart)
-
-				for k := int(llOffsetStart); k < int(llOffsetEnd); k++ {
-					name := ""
-					if lineFunctionName.IsValid(k) {
-						name = string(lineFunctionNameDict.Value(lineFunctionName.GetValueIndex(k)))
+				lines := make([]profile.LocationLine, 0, k.lineCount)
+				for i := range k.lineCount {
+					line := k.firstLine
+					if i > 0 {
+						line = decoder.lineFields(lineStart + i)
 					}
-					systemName := ""
-					if lineFunctionSystemName.IsValid(k) {
-						systemName = string(lineFunctionSystemNameDict.Value(lineFunctionSystemName.GetValueIndex(k)))
-					}
-					filename := ""
-					if lineFunctionFilename.IsValid(k) {
-						filename = string(lineFunctionFilenameDict.Value(lineFunctionFilename.GetValueIndex(k)))
-					}
-					startLine := int64(0)
-					if lineFunctionStartLine.IsValid(k) {
-						startLine = int64(lineFunctionStartLine.Value(k))
-					}
+					name := decoder.functionName.value(line.name)
+					systemName := decoder.functionSystemName.value(line.systemName)
+					filename := decoder.functionFile.value(line.filename)
+					startLine := line.startLine
 					var f *pb.Function
 					if name != "" || systemName != "" || filename != "" || startLine != 0 {
 						f = &pb.Function{
@@ -207,22 +144,13 @@ func (c *ArrowToProfileConverter) Convert(
 						f.Id = c.key.MakeFunctionID(f)
 					}
 					lines = append(lines, profile.LocationLine{
-						Line:     int64(lineNumber.Value(k)),
+						Line:     line.line,
 						Function: f,
 					})
 				}
 
-				start := mappingStart.Value(j)
-				limit := mappingLimit.Value(j)
-				offset := mappingOffset.Value(j)
-				buildID := ""
-				if mappingBuildID.IsValid(j) {
-					buildID = string(mappingBuildIDDict.Value(mappingBuildID.GetValueIndex(j)))
-				}
-				file := ""
-				if mappingFile.IsValid(j) {
-					file = string(mappingFileDict.Value(mappingFile.GetValueIndex(j)))
-				}
+				start, limit, offset := k.start, k.limit, k.offset
+				buildID, file := decoder.mappingBuildID.value(k.buildID), decoder.mappingFile.value(k.file)
 				var m *pb.Mapping
 				if start != 0 || limit != 0 || offset != 0 || buildID != "" || file != "" {
 					m = &pb.Mapping{
@@ -236,12 +164,13 @@ func (c *ArrowToProfileConverter) Convert(
 				}
 
 				loc := &profile.Location{
-					Address: address.Value(j),
+					Address: k.address,
 					Mapping: m,
 					Lines:   lines,
 				}
 				loc.ID = c.key.MakeProfileLocationID(loc)
 				stacktrace = append(stacktrace, loc)
+				decoder.locations[k] = loc
 			}
 
 			samples = append(samples, &profile.SymbolizedSample{
