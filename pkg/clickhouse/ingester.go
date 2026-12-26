@@ -53,20 +53,26 @@ func (i *Ingester) Ingest(ctx context.Context, record arrow.RecordBatch) error {
 	if record.NumRows() == 0 {
 		return nil
 	}
-	retry, err := i.ingestBatch(ctx, record)
-	if retry {
-		_, err = i.ingestBatch(ctx, record)
+	stage, retry, err := i.ingestBatch(ctx, record)
+	if !retry {
+		return err
 	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+
+	level.Warn(i.logger).Log("msg", "retrying ClickHouse insert", "stage", stage, "attempt", 2, "err", err)
+	_, _, err = i.ingestBatch(ctx, record)
 	return err
 }
 
-func (i *Ingester) ingestBatch(ctx context.Context, record arrow.RecordBatch) (retry bool, err error) {
+func (i *Ingester) ingestBatch(ctx context.Context, record arrow.RecordBatch) (stage string, retry bool, err error) {
 	if err := ctx.Err(); err != nil {
-		return false, err
+		return "", false, err
 	}
 	batch, err := i.client.PrepareBatch(ctx, InsertSQL(i.client.Database(), i.client.Table()))
 	if err != nil {
-		return retryablePrepareError(err), fmt.Errorf("failed to prepare batch: %w", err)
+		return "prepare", retryablePrepareError(err), fmt.Errorf("failed to prepare batch: %w", err)
 	}
 	sent := false
 	defer func() {
@@ -153,19 +159,19 @@ func (i *Ingester) ingestBatch(ctx context.Context, record arrow.RecordBatch) (r
 		)
 		if err != nil {
 			level.Error(i.logger).Log("msg", "failed to append row to batch", "err", err)
-			return false, fmt.Errorf("failed to append row to batch: %w", err)
+			return "", false, fmt.Errorf("failed to append row to batch: %w", err)
 		}
 	}
 
 	if err := ctx.Err(); err != nil {
-		return false, err
+		return "", false, err
 	}
 	sent = true
 	if err := batch.Send(); err != nil {
-		return retryableFirstSendError(err), fmt.Errorf("failed to send batch: %w", err)
+		return "first_send", retryableFirstSendError(err), fmt.Errorf("failed to send batch: %w", err)
 	}
 
-	return false, nil
+	return "", false, nil
 }
 
 func retryablePrepareError(err error) bool {

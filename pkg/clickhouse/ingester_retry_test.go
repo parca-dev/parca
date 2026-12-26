@@ -14,6 +14,7 @@
 package clickhouse
 
 import (
+	"cmp"
 	"context"
 	sqldriver "database/sql/driver"
 	"fmt"
@@ -30,6 +31,7 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/array"
 	"github.com/apache/arrow-go/v18/arrow/memory"
 	"github.com/go-kit/log"
+	"github.com/go-kit/log/level"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parca-dev/parca/pkg/profile"
@@ -49,20 +51,21 @@ func TestIngestRetriesOnlyBeforeRowsMayHaveBeenAccepted(t *testing.T) {
 		wantErr             error
 		wantAttempts        int
 		wantRows            []int64
+		wantRetryStage      string
 	}{
-		{name: "broken connection during prepare", prepareErr: reset, wantAttempts: 2, wantRows: []int64{42}},
-		{name: "EOF during prepare", prepareErr: io.EOF, wantAttempts: 2, wantRows: []int64{42}},
-		{name: "shutdown during prepare", prepareErr: shutdown, wantAttempts: 2, wantRows: []int64{42}},
-		{name: "server network error during prepare", prepareErr: &ch.Exception{Code: 210}, wantAttempts: 2, wantRows: []int64{42}},
+		{name: "broken connection during prepare", prepareErr: reset, wantAttempts: 2, wantRows: []int64{42}, wantRetryStage: "prepare"},
+		{name: "EOF during prepare", prepareErr: io.EOF, wantAttempts: 2, wantRows: []int64{42}, wantRetryStage: "prepare"},
+		{name: "shutdown during prepare", prepareErr: shutdown, wantAttempts: 2, wantRows: []int64{42}, wantRetryStage: "prepare"},
+		{name: "server network error during prepare", prepareErr: &ch.Exception{Code: 210}, wantAttempts: 2, wantRows: []int64{42}, wantRetryStage: "prepare"},
 		{name: "non-transient server exception", prepareErr: unknownTable, wantErr: unknownTable, wantAttempts: 1},
-		{name: "bad connection during first send", sendErr: badConn, wantAttempts: 2, wantRows: []int64{42}},
+		{name: "bad connection during first send", sendErr: badConn, wantAttempts: 2, wantRows: []int64{42}, wantRetryStage: "first_send"},
 		{name: "lost acknowledgment", sendErr: io.EOF, wantErr: io.EOF, wantAttempts: 1, wantRows: []int64{42}},
 		{name: "shutdown after rows were sent", sendErr: shutdown, wantErr: shutdown, wantAttempts: 1, wantRows: []int64{42}},
 		{name: "canceled while preparing", prepareErr: reset, cancelDuringPrepare: true, wantErr: context.Canceled, wantAttempts: 1},
 		{name: "driver reports deadline", prepareErr: &net.OpError{Op: "read", Err: context.DeadlineExceeded}, wantErr: context.DeadlineExceeded, wantAttempts: 1},
 		{name: "driver socket timeout", prepareErr: os.ErrDeadlineExceeded, wantErr: os.ErrDeadlineExceeded, wantAttempts: 1},
 		{name: "deadline expired before preparing", deadlineExpired: true, wantErr: context.DeadlineExceeded},
-		{name: "second connection also broken", prepareErr: reset, failBothAttempts: true, wantErr: reset, wantAttempts: 2},
+		{name: "second connection also broken", prepareErr: reset, failBothAttempts: true, wantErr: reset, wantAttempts: 2, wantRetryStage: "prepare"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -96,10 +99,30 @@ func TestIngestRetriesOnlyBeforeRowsMayHaveBeenAccepted(t *testing.T) {
 			record := builder.NewRecordBatch()
 			defer record.Release()
 
-			ingester := NewIngester(log.NewNopLogger(), &Client{conn: conn})
+			var entries [][]any
+			logger := log.LoggerFunc(func(keyvals ...any) error {
+				entries = append(entries, keyvals)
+				return nil
+			})
+			ingester := NewIngester(logger, &Client{conn: conn})
 			require.ErrorIs(t, ingester.Ingest(ctx, record), tc.wantErr)
 			require.Equal(t, tc.wantAttempts, attempts)
 			require.Equal(t, tc.wantRows, inserted)
+			if tc.wantRetryStage == "" {
+				require.Empty(t, entries)
+				return
+			}
+
+			require.Len(t, entries, 1)
+			require.Len(t, entries[0], 10)
+			require.Equal(t, []any{
+				"level", level.WarnValue(),
+				"msg", "retrying ClickHouse insert",
+				"stage", tc.wantRetryStage,
+				"attempt", 2,
+				"err",
+			}, entries[0][:9])
+			require.ErrorIs(t, entries[0][9].(error), cmp.Or(tc.prepareErr, tc.sendErr))
 		})
 	}
 }
