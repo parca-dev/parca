@@ -43,6 +43,24 @@ type Querier struct {
 	tracer     trace.Tracer
 	mem        memory.Allocator
 	symbolizer symbolizer.SymbolizationClient
+
+	mergeSlots chan struct{}
+}
+
+// QuerierOption configures a Querier.
+type QuerierOption func(*Querier)
+
+// WithMergeParallelism sets the maximum number of time ranges per merge.
+// Concurrent merges share a budget of at most half the connection pool.
+func WithMergeParallelism(parallelism int) QuerierOption {
+	return func(q *Querier) {
+		if parallelism > 1 {
+			limit := min(parallelism, q.client.Conn().Stats().MaxOpenConns/2)
+			if limit > 1 {
+				q.mergeSlots = make(chan struct{}, limit)
+			}
+		}
+	}
 }
 
 // NewQuerier creates a new ClickHouse querier.
@@ -52,14 +70,19 @@ func NewQuerier(
 	tracer trace.Tracer,
 	mem memory.Allocator,
 	sym symbolizer.SymbolizationClient,
+	opts ...QuerierOption,
 ) *Querier {
-	return &Querier{
+	q := &Querier{
 		client:     client,
 		logger:     logger,
 		tracer:     tracer,
 		mem:        mem,
 		symbolizer: sym,
 	}
+	for _, opt := range opts {
+		opt(q)
+	}
+	return q
 }
 
 // Labels returns the unique label names within the given time range.
@@ -570,10 +593,6 @@ func (q *Querier) QueryMerge(
 		return profile.Profile{}, err
 	}
 
-	table := q.client.FullTableName()
-	startNanos := start.UnixNano()
-	endNanos := end.UnixNano()
-
 	// Build profile type filter
 	profileFilter, profileArgs := ProfileTypeFilter(qp)
 
@@ -598,11 +617,42 @@ func (q *Querier) QueryMerge(
 		groupByLabels = ", " + strings.Join(labels, ", ")
 	}
 
+	startNanos, endNanos := start.UnixNano(), end.UnixNano()
+	records, err := q.mergeRanges(ctx, startNanos, endNanos, func(ctx context.Context, r mergeRange) ([]arrow.RecordBatch, error) {
+		timeFilter, timeArgs := TimeRangeFilter(r.start, r.end)
+		where := profileFilter + " AND " + timeFilter
+		args := append([]any{}, profileArgs...)
+		args = append(args, timeArgs...)
+		if labelFilter != "" {
+			where += " AND " + labelFilter
+			args = append(args, labelArgs...)
+		}
+		return q.queryMergeRange(ctx, endNanos-startNanos, where, args, groupByLabels, invertCallStacks)
+	})
+	if err != nil {
+		return profile.Profile{}, err
+	}
+
+	qp.Meta.Timestamp = startNanos
+
+	return profile.Profile{
+		Meta:    qp.Meta,
+		Samples: records,
+	}, nil
+}
+
+func (q *Querier) queryMergeRange(
+	ctx context.Context,
+	queryDuration int64,
+	where string,
+	args []any,
+	groupByLabels string,
+	invertCallStacks bool,
+) ([]arrow.RecordBatch, error) {
 	// Query aggregates by stacktrace, period, and optional labels.
 	// Period is grouped by (like FrostDB's ColumnPeriod in selectMerge).
 	// Duration uses the query time range for per-second calculation (matching FrostDB).
 	// Cast to Int64 explicitly to ensure correct type for Go scanning.
-	queryDuration := endNanos - startNanos
 	sqlQuery := fmt.Sprintf(`
 		SELECT
 			stacktrace.address,
@@ -622,17 +672,7 @@ func (q *Querier) QueryMerge(
 			period as sample_period
 		FROM %s
 		WHERE %s
-		  AND time_nanos >= ? AND time_nanos <= ?
-	`, queryDuration, table, profileFilter)
-
-	// Build args in the correct order matching placeholder positions
-	args := append([]interface{}{}, profileArgs...)
-	args = append(args, startNanos, endNanos)
-
-	if labelFilter != "" {
-		sqlQuery += " AND " + labelFilter
-		args = append(args, labelArgs...)
-	}
+	`, queryDuration, q.client.FullTableName(), where)
 
 	sqlQuery += fmt.Sprintf(`
 		GROUP BY
@@ -653,22 +693,10 @@ func (q *Querier) QueryMerge(
 
 	rows, err := q.client.Query(ctx, sqlQuery, args...)
 	if err != nil {
-		return profile.Profile{}, fmt.Errorf("failed to execute query merge: %w", err)
+		return nil, fmt.Errorf("failed to execute query merge: %w", err)
 	}
 	defer rows.Close()
-
-	// Build Arrow record from results
-	records, err := q.rowsToArrowRecords(ctx, rows, invertCallStacks)
-	if err != nil {
-		return profile.Profile{}, err
-	}
-
-	qp.Meta.Timestamp = startNanos
-
-	return profile.Profile{
-		Meta:    qp.Meta,
-		Samples: records,
-	}, nil
+	return q.rowsToArrowRecords(ctx, rows, invertCallStacks)
 }
 
 // GetProfileMetadataMappings returns unique mapping files for the given query.
@@ -1002,6 +1030,7 @@ func (q *Querier) rowsToArrowRecords(
 				for _, line := range symbolizedLoc.Lines {
 					w.Line.Append(true)
 					w.LineNumber.Append(line.Line)
+					w.ColumnNumber.AppendNull()
 					if line.Function != nil {
 						if err := w.FunctionName.Append([]byte(line.Function.Name)); err != nil {
 							level.Error(q.logger).Log("msg", "failed to append function name", "err", err)
@@ -1025,6 +1054,7 @@ func (q *Querier) rowsToArrowRecords(
 				w.Lines.Append(true)
 				w.Line.Append(true)
 				w.LineNumber.Append(s.lineNumbers[idx])
+				w.ColumnNumber.AppendNull()
 				if err := w.FunctionName.Append([]byte(s.functionNames[idx])); err != nil {
 					level.Error(q.logger).Log("msg", "failed to append function name", "err", err)
 				}

@@ -185,6 +185,8 @@ type FlagsClickHouse struct {
 	Password string `kong:"help='ClickHouse password.',default='',env='PARCA_CLICKHOUSE_PASSWORD',hidden=''"`
 	Table    string `kong:"help='ClickHouse table name for profile data.',default='stacktraces',hidden=''"`
 	Secure   bool   `kong:"help='Use TLS for ClickHouse connection.',default='false',hidden=''"`
+
+	MergeParallelism int `kong:"help='Maximum number of ClickHouse time ranges per merge query. One uses a single query.',default='1',hidden=''"`
 }
 
 // FlagsHidden contains hidden flags intended only for debugging or experimental features.
@@ -376,6 +378,7 @@ func Run(ctx context.Context, logger log.Logger, reg *prometheus.Registry, flags
 				flags.Symbolizer.ExternalAddr2linePath,
 				symbolizer.WithDemangleMode(flags.Symbolizer.DemangleMode),
 			),
+			clickhouse.WithMergeParallelism(flags.Hidden.ClickHouse.MergeParallelism),
 		)
 
 		// We still need the schema for ProfileColumnStore
