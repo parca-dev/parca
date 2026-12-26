@@ -63,6 +63,7 @@ func (c *ArrowToProfileConverter) Convert(
 	}
 
 	samples := make([]*profile.SymbolizedSample, 0, sampleNum)
+	ids := newIDCache(c.key)
 
 	for _, ar := range p.Samples {
 		schema := ar.Schema()
@@ -204,7 +205,7 @@ func (c *ArrowToProfileConverter) Convert(
 							Filename:   filename,
 							StartLine:  startLine,
 						}
-						f.Id = c.key.MakeFunctionID(f)
+						f.Id = ids.functionID(f)
 					}
 					lines = append(lines, profile.LocationLine{
 						Line:     int64(lineNumber.Value(k)),
@@ -232,7 +233,7 @@ func (c *ArrowToProfileConverter) Convert(
 						File:    file,
 						BuildId: buildID,
 					}
-					m.Id = c.key.MakeMappingID(m)
+					m.Id = ids.mappingID(m)
 				}
 
 				loc := &profile.Location{
@@ -240,7 +241,7 @@ func (c *ArrowToProfileConverter) Convert(
 					Mapping: m,
 					Lines:   lines,
 				}
-				loc.ID = c.key.MakeProfileLocationID(loc)
+				loc.ID = ids.locationID(loc)
 				stacktrace = append(stacktrace, loc)
 			}
 
