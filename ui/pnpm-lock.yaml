@@ -74,7 +74,7 @@ overrides:
   uuid@<11.1.1: 11.1.1
   webpack-dev-server@<=5.2.5: 5.2.7
   websocket-driver@<0.7.5: 0.8.3
-  ws@>=7.0.0 <7.5.11: 7.5.15
+  ws@>=7.0.0 <7.5.11: 7.5.16
   ws@>=8.0.0 <8.21.0: 8.23.2
   qs: 6.16.1
   vite: 6.4.6
@@ -13966,8 +13966,8 @@ packages:
     resolution: {integrity: sha512-GmqrO8WJ1NuzJ2DrziEI2o57jKAVIQNf8a18W3nCYU3H7PNWqCCVTeH6/NQE93CIllIgQS98rrmVkYgTX9fFJQ==}
     engines: {node: ^18.17.0 || >=20.5.0}
 
-  ws@7.5.15:
-    resolution: {integrity: sha512-BJnqpJuX9+Jc4vWQXoqKT7rjr5k5kc6PfFjtc8MeMgZGRaEBVcMwOpXqh5JIfSnm27PDlllxHggyUvB8CSMM1g==}
+  ws@7.5.16:
+    resolution: {integrity: sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==}
     engines: {node: '>=8.3.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -25241,7 +25241,7 @@ snapshots:
       whatwg-encoding: 1.0.5
       whatwg-mimetype: 2.3.0
       whatwg-url: 8.7.0
-      ws: 7.5.15
+      ws: 7.5.16
       xml-name-validator: 3.0.0
     transitivePeerDependencies:
       - bufferutil
@@ -30931,7 +30931,7 @@ snapshots:
       lodash: 4.18.1
       opener: 1.5.2
       sirv: 1.0.19
-      ws: 7.5.15
+      ws: 7.5.16
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -31326,7 +31326,7 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
 
-  ws@7.5.15: {}
+  ws@7.5.16: {}
 
   ws@8.23.2: {}
 
