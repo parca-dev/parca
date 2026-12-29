@@ -56,7 +56,7 @@ overrides:
   form-data@>=3.0.0 <3.0.5: 3.0.6
   form-data@>=4.0.0 <4.0.6: 4.0.7
   http-proxy-middleware@<2.0.10: 2.0.12
-  ip-address@<=10.3.0: 10.7.7
+  ip-address@<=10.3.0: 10.7.8
   js-cookie@<=3.0.5: 3.0.8
   js-yaml@>=3.0.0 <3.15.2: 3.15.3
   js-yaml@>=4.0.0 <4.3.2: 4.3.3
@@ -819,7 +819,7 @@ importers:
         version: 13.1.8
       '@uwdata/flechette':
         specifier: ^2.5.0
-        version: 2.8.1
+        version: 2.9.0
       classnames:
         specifier: ^2.3.1
         version: 2.5.1
@@ -4977,8 +4977,8 @@ packages:
     resolution: {integrity: sha512-SB8xqipSzZHUePCCLNeYxqnxq83X61/qzNhjQGbTfjxGZIeOEP7tBgWYX05Tcd6CgE02WdTJnh5b8kMZJ/+bnQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@uwdata/flechette@2.8.1':
-    resolution: {integrity: sha512-HhmSXANXwSIGWxZjbom325agKhe0FWNE7pr1JAjtU6UjcXFf8amA48VHCwVgptfyv+ALStZhyCqDrVVvm/nTsw==}
+  '@uwdata/flechette@2.9.0':
+    resolution: {integrity: sha512-lv2yrgMrB3Vp29w+l6FWaDYyNldNqpwm33hXF+4/HIQ5DgjMIVy9Rngn4UVkmhcryIelGE4pI2HntcCaW5K2GA==}
 
   '@uwdata/wk-geojson@0.0.1':
     resolution: {integrity: sha512-4RpnKbdrphwzP+BwgzuGRqA/s03oT1rzHAKdU43Ozn8J1BCTwS+2iAGQ7YQAnrCkCi213WtQ7VYaFjVtvZotPQ==}
@@ -8328,8 +8328,8 @@ packages:
     resolution: {integrity: sha512-Ju0Bz/cEia55xDwUWEa8+olFpCiQoypjnQySseKtmjNrnps3P+xfpUmGr90T7yjlVJmOtybRvPXhKMbHr+fWnw==}
     engines: {node: '>= 0.10'}
 
-  ip-address@10.7.7:
-    resolution: {integrity: sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==}
+  ip-address@10.7.8:
+    resolution: {integrity: sha512-+8FnKCMojco38ZaIPeXH3tuGvPugGeu9qn3047/yst8m7wfd4B9H4rXTi9rD3hRTIQqYEj8EAea0MpBHR0m6Lg==}
     engines: {node: '>= 12'}
 
   ip-regex@4.3.0:
@@ -19644,7 +19644,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       eslint-visitor-keys: 5.0.1
 
-  '@uwdata/flechette@2.8.1':
+  '@uwdata/flechette@2.9.0':
     dependencies:
       '@uwdata/wk-geojson': 0.0.1
 
@@ -23883,7 +23883,7 @@ snapshots:
 
   interpret@2.2.0: {}
 
-  ip-address@10.7.7: {}
+  ip-address@10.7.8: {}
 
   ip-regex@4.3.0: {}
 
@@ -29657,7 +29657,7 @@ snapshots:
 
   socks@2.8.10:
     dependencies:
-      ip-address: 10.7.7
+      ip-address: 10.7.8
       smart-buffer: 4.2.0
 
   sort-keys-length@1.0.1:
