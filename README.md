@@ -37,11 +37,21 @@ Check Parca's website for updated and in-depth installation guides and documenta
 
 [parca.dev](https://www.parca.dev/)
 
+### Supported architectures
+
+The Parca server release configuration builds binaries for Linux, macOS, and Windows on `amd64` (x86-64) and `arm64`. It does not publish 32-bit x86 or 32-bit ARM server binaries.
+
+The Parca Agent is a separate eBPF project with its own kernel and architecture requirements. See the [Parca Agent documentation](https://www.parca.dev/docs/parca-agent) before deploying it on ARM or embedded Linux.
+
+### Build prerequisites
+
+Building the server from source requires Git, Make, [Go](https://golang.org/), [Node.js](https://nodejs.org/), and [pnpm](https://pnpm.io/). Use the versions recorded in [`.go-version`](.go-version), [`.node-version`](.node-version), and the `packageManager` field in [`package.json`](package.json). Go, Node.js, and pnpm are build-time dependencies; they are not required to run the compiled Parca binary.
+
+Docker is needed for container image builds, while Kubernetes, minikube, and kubectl are used for cluster-based development and end-to-end tests. See the [contributing guide](CONTRIBUTING.md) for the complete development setup.
+
 ## Development
 
-You need to have [Go](https://golang.org/), [Node](https://nodejs.org/en/download/) and [Pnpm](https://pnpm.io/) installed.
-
-Clone the project
+With the prerequisites above installed, clone the project:
 
 ```bash
 git clone https://github.com/parca-dev/parca.git
