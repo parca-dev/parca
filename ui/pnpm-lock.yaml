@@ -819,7 +819,7 @@ importers:
         version: 13.1.8
       '@uwdata/flechette':
         specifier: ^2.5.0
-        version: 2.8.1
+        version: 2.9.0
       classnames:
         specifier: ^2.3.1
         version: 2.5.1
@@ -4977,8 +4977,8 @@ packages:
     resolution: {integrity: sha512-SB8xqipSzZHUePCCLNeYxqnxq83X61/qzNhjQGbTfjxGZIeOEP7tBgWYX05Tcd6CgE02WdTJnh5b8kMZJ/+bnQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@uwdata/flechette@2.8.1':
-    resolution: {integrity: sha512-HhmSXANXwSIGWxZjbom325agKhe0FWNE7pr1JAjtU6UjcXFf8amA48VHCwVgptfyv+ALStZhyCqDrVVvm/nTsw==}
+  '@uwdata/flechette@2.9.0':
+    resolution: {integrity: sha512-lv2yrgMrB3Vp29w+l6FWaDYyNldNqpwm33hXF+4/HIQ5DgjMIVy9Rngn4UVkmhcryIelGE4pI2HntcCaW5K2GA==}
 
   '@uwdata/wk-geojson@0.0.1':
     resolution: {integrity: sha512-4RpnKbdrphwzP+BwgzuGRqA/s03oT1rzHAKdU43Ozn8J1BCTwS+2iAGQ7YQAnrCkCi213WtQ7VYaFjVtvZotPQ==}
@@ -19644,7 +19644,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       eslint-visitor-keys: 5.0.1
 
-  '@uwdata/flechette@2.8.1':
+  '@uwdata/flechette@2.9.0':
     dependencies:
       '@uwdata/wk-geojson': 0.0.1
 
