@@ -14,6 +14,7 @@
 package scrape
 
 import (
+	"net/url"
 	"sort"
 	"testing"
 	"time"
@@ -95,6 +96,7 @@ func TestTargetsFromGroup(t *testing.T) {
 				Labels: model.LabelSet{},
 			},
 			cfg: config.ScrapeConfig{
+				Params:         url.Values{"tenant": {"demo"}},
 				ScrapeInterval: model.Duration(time.Minute * 10),
 				Scheme:         "http",
 				ProfilingConfig: &config.ProfilingConfig{
@@ -121,6 +123,7 @@ func TestTargetsFromGroup(t *testing.T) {
 						model.AddressLabel, "localhost:9090",
 						model.SchemeLabel, "http",
 						ProfilePath, "/debug/pprof/allocs",
+						model.ParamLabelPrefix+"tenant", "demo",
 						model.ParamLabelPrefix+"seconds", "10",
 					),
 				},
@@ -129,6 +132,7 @@ func TestTargetsFromGroup(t *testing.T) {
 						model.AddressLabel, "localhost:9090",
 						model.SchemeLabel, "http",
 						ProfilePath, "/debug/pprof/profile",
+						model.ParamLabelPrefix+"tenant", "demo",
 						model.ParamLabelPrefix+"seconds", "30",
 					),
 				},
@@ -139,7 +143,9 @@ func TestTargetsFromGroup(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			paramsBefore := tc.cfg.Params.Encode()
 			a, err := targetsFromGroup(tc.tg, &tc.cfg, tc.targets, tc.lb)
+			require.Equal(t, paramsBefore, tc.cfg.Params.Encode())
 			actual := Targets(a) // convert to slice type for convenience
 			if tc.err != nil && (err == nil || err.Error() != tc.err.Error()) {
 				t.Fatalf("unexpected error: %v", err)
