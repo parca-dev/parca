@@ -17,7 +17,7 @@ overrides:
   minimatch@>=9.0.0 <9.0.7: 9.0.9
   basic-ftp@<5.2.0: 6.2.6
   serialize-javascript@<7.0.5: 7.1.6
-  underscore@<=1.13.7: 1.13.8
+  underscore@<=1.13.7: 1.13.9
   immutable@>=5.0.0 <5.1.5: 5.1.9
   flatted@<3.4.2: 3.4.4
   koa@<2.16.4: 2.16.4
@@ -13343,8 +13343,8 @@ packages:
     resolution: {integrity: sha512-eXL4nmJT7oCpkZsHZUOJo8hcX3GbsiDOa0Qu9F646fi8dT3XuSVopVqAcEiVzSKKH7UoDti23wNX3qGFxcW5Qg==}
     engines: {node: '>=0.10.0'}
 
-  underscore@1.13.8:
-    resolution: {integrity: sha512-DXtD3ZtEQzc7M8m4cXotyHR+FAS18C64asBYY5vqZexfYryNNnDc02W4hKg3rdQuqOYas1jkseX0+nZXjTXnvQ==}
+  underscore@1.13.9:
+    resolution: {integrity: sha512-y2RkMDBH2wfhXRMqposfjiR3ne+4MgNPEjyDYMjIdKwUv3WAjC9GrX+XMcKdZyI/GIGeXxHs530FHjERpQfuRA==}
 
   undici-types@5.26.5:
     resolution: {integrity: sha512-JlCMO+ehdEIKqlFxk6IfVoAUVmgz7cU7zD/h9XZ0qzeosSHmUJVOzSQvvYSYWXkFXC+IfLKSIffhv0sVZup6pA==}
@@ -25349,7 +25349,7 @@ snapshots:
     dependencies:
       esprima: 1.2.5
       static-eval: 2.1.1
-      underscore: 1.13.8
+      underscore: 1.13.9
 
   jsonpointer@5.0.1: {}
 
@@ -30562,7 +30562,7 @@ snapshots:
 
   unc-path-regex@0.1.2: {}
 
-  underscore@1.13.8: {}
+  underscore@1.13.9: {}
 
   undici-types@5.26.5: {}
 
