@@ -15,10 +15,13 @@ package symbolizer
 
 import (
 	"context"
+	"debug/elf"
 	"os"
 	"testing"
 
 	"github.com/go-kit/log"
+	debuginfopb "github.com/parca-dev/parca/gen/proto/go/parca/debuginfo/v1alpha1"
+	"github.com/parca-dev/parca/pkg/symbol/demangle"
 	"github.com/stretchr/testify/require"
 	"github.com/thanos-io/objstore/client"
 	"github.com/thanos-io/objstore/providers/filesystem"
@@ -105,4 +108,30 @@ func TestSymbolizer(t *testing.T) {
 	require.Equal(t, "/home/brancz/src/github.com/polarsignals/pprof-labels-example/main.go", location.Lines[2].Function.Filename)
 	require.Equal(t, "main.iteratePerTenant", location.Lines[2].Function.Name)
 	require.Equal(t, int64(23), location.Lines[2].Line)
+}
+
+func TestNewConcreteLinerGoPclntabOnlyWithExternalAddr2line(t *testing.T) {
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	f, err := elf.Open(exe)
+	require.NoError(t, err)
+	t.Cleanup(func() { f.Close() })
+
+	c := &cachedLiner{
+		logger:                log.NewNopLogger(),
+		demangler:             demangle.NewDemangler("simple", false),
+		filepath:              exe,
+		f:                     f,
+		externalAddr2linePath: "/nonexistent/addr2line",
+	}
+
+	// Only .gopclntab: the external liner can't read it, the Go liner must be used.
+	lnr, err := c.newConcreteLiner(exe, f, &debuginfopb.DebuginfoQuality{HasGoPclntab: true})
+	require.NoError(t, err)
+	require.NotNil(t, lnr)
+	require.NoError(t, lnr.Close())
+
+	// With DWARF the external liner is still preferred.
+	_, err = c.newConcreteLiner(exe, f, &debuginfopb.DebuginfoQuality{HasGoPclntab: true, HasDwarf: true})
+	require.Error(t, err)
 }
