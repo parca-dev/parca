@@ -83,8 +83,9 @@ func (q *Querier) Labels(
 
 	// Only apply time filter if both start and end are non-zero
 	if start.Unix() != 0 && end.Unix() != 0 {
-		conditions = append(conditions, "time_nanos > ? AND time_nanos < ?")
-		args = append(args, start.UnixNano(), end.UnixNano())
+		timestampFilter, timestampArgs := TimestampRangeFilter(start.UnixNano(), end.UnixNano())
+		conditions = append(conditions, timestampFilter, "time_nanos > ? AND time_nanos < ?")
+		args = append(append(args, timestampArgs...), start.UnixNano(), end.UnixNano())
 	}
 
 	if profileType != "" {
@@ -153,8 +154,9 @@ func (q *Querier) Values(
 
 	// Only apply time filter if both start and end are non-zero
 	if start.Unix() != 0 && end.Unix() != 0 {
-		query += " AND time_nanos > ? AND time_nanos < ?"
-		args = append(args, start.UnixNano(), end.UnixNano())
+		timestampFilter, timestampArgs := TimestampRangeFilter(start.UnixNano(), end.UnixNano())
+		query += " AND " + timestampFilter + " AND time_nanos > ? AND time_nanos < ?"
+		args = append(append(args, timestampArgs...), start.UnixNano(), end.UnixNano())
 	}
 
 	if profileType != "" {
@@ -220,8 +222,9 @@ func (q *Querier) ProfileTypes(
 
 	// Only apply time filter if both start and end are non-zero
 	if start.Unix() != 0 && end.Unix() != 0 {
-		query += " WHERE time_nanos > ? AND time_nanos < ?"
-		args = append(args, start.UnixNano(), end.UnixNano())
+		timestampFilter, timestampArgs := TimestampRangeFilter(start.UnixNano(), end.UnixNano())
+		query += " WHERE " + timestampFilter + " AND time_nanos > ? AND time_nanos < ?"
+		args = append(append(args, timestampArgs...), start.UnixNano(), end.UnixNano())
 	}
 
 	rows, err := q.client.Query(ctx, query, args...)
@@ -302,6 +305,9 @@ func (q *Querier) QueryRange(
 	// Build profile type filter
 	profileFilter, profileArgs := ProfileTypeFilter(qp)
 
+	// Build time range filter
+	timeFilter, timeArgs := TimeRangeFilter(start, end)
+
 	// Build label matchers filter
 	labelFilter, labelArgs, err := LabelMatchersToSQL(qp.Matchers)
 	if err != nil {
@@ -336,13 +342,13 @@ func (q *Querier) QueryRange(
 			%s
 		FROM %s
 		WHERE %s
-		  AND time_nanos >= ? AND time_nanos <= ?
-	`, sumBySelects, table, profileFilter)
+		  AND %s
+	`, sumBySelects, table, profileFilter, timeFilter)
 
 	// Build args in the correct order matching placeholder positions
 	args := []interface{}{step.Nanoseconds(), step.Nanoseconds()}
 	args = append(args, profileArgs...)
-	args = append(args, start, end)
+	args = append(args, timeArgs...)
 
 	if labelFilter != "" {
 		innerQuery += " AND " + labelFilter
@@ -577,6 +583,9 @@ func (q *Querier) QueryMerge(
 	// Build profile type filter
 	profileFilter, profileArgs := ProfileTypeFilter(qp)
 
+	// Build time range filter
+	timeFilter, timeArgs := TimeRangeFilter(startNanos, endNanos)
+
 	// Build label matchers filter
 	labelFilter, labelArgs, err := LabelMatchersToSQL(qp.Matchers)
 	if err != nil {
@@ -622,12 +631,12 @@ func (q *Querier) QueryMerge(
 			period as sample_period
 		FROM %s
 		WHERE %s
-		  AND time_nanos >= ? AND time_nanos <= ?
-	`, queryDuration, table, profileFilter)
+		  AND %s
+	`, queryDuration, table, profileFilter, timeFilter)
 
 	// Build args in the correct order matching placeholder positions
 	args := append([]interface{}{}, profileArgs...)
-	args = append(args, startNanos, endNanos)
+	args = append(args, timeArgs...)
 
 	if labelFilter != "" {
 		sqlQuery += " AND " + labelFilter
@@ -692,6 +701,9 @@ func (q *Querier) GetProfileMetadataMappings(
 	// Build profile type filter
 	profileFilter, profileArgs := ProfileTypeFilter(qp)
 
+	// Build time range filter
+	timeFilter, timeArgs := TimeRangeFilter(startNanos, endNanos)
+
 	// Build label matchers filter
 	labelFilter, labelArgs, err := LabelMatchersToSQL(qp.Matchers)
 	if err != nil {
@@ -702,12 +714,12 @@ func (q *Querier) GetProfileMetadataMappings(
 		SELECT DISTINCT arrayJoin(stacktrace.mapping_file) as mapping_file
 		FROM %s
 		WHERE %s
-		  AND time_nanos >= ? AND time_nanos <= ?
-	`, table, profileFilter)
+		  AND %s
+	`, table, profileFilter, timeFilter)
 
 	// Args must be in same order as placeholders: profileArgs, then time args, then label args
 	args := append([]interface{}{}, profileArgs...)
-	args = append(args, startNanos, endNanos)
+	args = append(args, timeArgs...)
 
 	if labelFilter != "" {
 		sqlQuery += " AND " + labelFilter
@@ -759,6 +771,9 @@ func (q *Querier) GetProfileMetadataLabels(
 	// Build profile type filter
 	profileFilter, profileArgs := ProfileTypeFilter(qp)
 
+	// Build time range filter
+	timeFilter, timeArgs := TimeRangeFilter(startNanos, endNanos)
+
 	// Build label matchers filter
 	labelFilter, labelArgs, err := LabelMatchersToSQL(qp.Matchers)
 	if err != nil {
@@ -769,12 +784,12 @@ func (q *Querier) GetProfileMetadataLabels(
 		SELECT DISTINCT arrayJoin(JSONAllPaths(labels)) as label_name
 		FROM %s
 		WHERE %s
-		  AND time_nanos >= ? AND time_nanos <= ?
-	`, table, profileFilter)
+		  AND %s
+	`, table, profileFilter, timeFilter)
 
 	// Args must be in same order as placeholders: profileArgs, then time args, then label args
 	args := append([]interface{}{}, profileArgs...)
-	args = append(args, startNanos, endNanos)
+	args = append(args, timeArgs...)
 
 	if labelFilter != "" {
 		sqlQuery += " AND " + labelFilter

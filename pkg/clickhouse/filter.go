@@ -103,10 +103,24 @@ func matcherToSQL(m *labels.Matcher) (string, interface{}, error) {
 	}
 }
 
-// TimeRangeFilter generates SQL WHERE clause conditions for time range filtering.
+// TimeRangeFilter generates SQL WHERE clause conditions for time range filtering. Besides time_nanos, it bounds
+// timestamp with TimestampRangeFilter so ClickHouse can use the primary key.
 func TimeRangeFilter(startNanos, endNanos int64) (string, []interface{}) {
-	return "time_nanos >= ? AND time_nanos <= ?", []interface{}{startNanos, endNanos}
+	timestampFilter, args := TimestampRangeFilter(startNanos, endNanos)
+	return timestampFilter + " AND time_nanos >= ? AND time_nanos <= ?", append(args, startNanos, endNanos)
 }
+
+// TimestampRangeFilter bounds the timestamp column for rows whose time_nanos lies between startNanos and endNanos,
+// inclusive or exclusive. The table is sorted by timestamp before time_nanos, so only a condition on timestamp lets
+// ClickHouse skip granules within a partition. Writers store timestamp as time_nanos / 1e6 with Go's integer
+// division, which never decreases as time_nanos grows, so dividing the bounds the same way keeps every row of the
+// range; the caller's time_nanos condition drops the extra rows from the bounds' own milliseconds.
+func TimestampRangeFilter(startNanos, endNanos int64) (string, []interface{}) {
+	return "timestamp >= ? AND timestamp <= ?", []interface{}{startNanos / nanosPerMillisecond, endNanos / nanosPerMillisecond}
+}
+
+// nanosPerMillisecond converts time_nanos to timestamp, which is in milliseconds.
+const nanosPerMillisecond = 1_000_000
 
 // BuildWhereClause combines multiple filter conditions into a single WHERE clause.
 func BuildWhereClause(conditions []string, allArgs []interface{}) (string, []interface{}) {

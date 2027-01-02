@@ -15,6 +15,7 @@ package clickhouse
 
 import (
 	"testing"
+	"time"
 
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/stretchr/testify/require"
@@ -126,10 +127,38 @@ func TestLabelMatchersToSQL(t *testing.T) {
 func TestTimeRangeFilter(t *testing.T) {
 	filter, args := TimeRangeFilter(1000000000, 2000000000)
 
-	require.Equal(t, "time_nanos >= ? AND time_nanos <= ?", filter)
-	require.Len(t, args, 2)
-	require.Equal(t, int64(1000000000), args[0])
-	require.Equal(t, int64(2000000000), args[1])
+	require.Equal(t, "timestamp >= ? AND timestamp <= ? AND time_nanos >= ? AND time_nanos <= ?", filter)
+	require.Equal(t, []interface{}{int64(1000), int64(2000), int64(1000000000), int64(2000000000)}, args)
+}
+
+func TestTimestampRangeFilter(t *testing.T) {
+	// The normalizer stores timestamp as time_nanos / time.Millisecond.Nanoseconds().
+	toTimestamp := func(timeNanos int64) int64 { return timeNanos / time.Millisecond.Nanoseconds() }
+
+	for _, bounds := range [][2]int64{
+		{1000000000, 2000000000},
+		{1000000001, 1999999999},
+		{1000999999, 2000999999},
+		{1000000000, 1000000000},
+		{1700000000123456789, 1700000600124456788},
+	} {
+		filter, args := TimestampRangeFilter(bounds[0], bounds[1])
+		require.Equal(t, "timestamp >= ? AND timestamp <= ?", filter)
+		require.Len(t, args, 2)
+		minTimestamp, maxTimestamp := args[0].(int64), args[1].(int64)
+
+		// Every row in the time_nanos range, including the ones at and next to either bound, keeps its timestamp
+		// within the timestamp bounds.
+		for _, timeNanos := range []int64{bounds[0], bounds[0] + 1, (bounds[0] + bounds[1]) / 2, bounds[1] - 1, bounds[1]} {
+			if timeNanos < bounds[0] || timeNanos > bounds[1] {
+				continue
+			}
+			require.GreaterOrEqual(t, toTimestamp(timeNanos), minTimestamp, "time_nanos %d", timeNanos)
+			require.LessOrEqual(t, toTimestamp(timeNanos), maxTimestamp, "time_nanos %d", timeNanos)
+		}
+		require.Equal(t, toTimestamp(bounds[0]), minTimestamp)
+		require.Equal(t, toTimestamp(bounds[1]), maxTimestamp)
+	}
 }
 
 func TestBuildWhereClause(t *testing.T) {
