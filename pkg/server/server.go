@@ -117,7 +117,12 @@ func (s *Server) ListenAndServe(
 		),
 	)
 
-	opts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
+	opts := []grpc.DialOption{
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		// The REST gateway reads responses from the gRPC server above, so it accepts the same message size the
+		// server sends; with gRPC's 4 MiB default, a large query response fails with ResourceExhausted.
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(debuginfo.MaxMsgSize)),
+	}
 
 	grpcWebMux := runtime.NewServeMux()
 	for _, r := range registerables {
