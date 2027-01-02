@@ -17,6 +17,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -24,6 +25,8 @@ import (
 
 // Config holds ClickHouse connection configuration.
 type Config struct {
+	ConnMaxLifetime time.Duration
+
 	Address  string
 	Database string
 	Username string
@@ -44,7 +47,8 @@ type Client struct {
 func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	// First, connect without specifying a database to allow database creation
 	opts := &clickhouse.Options{
-		Addr: []string{cfg.Address},
+		Addr:            []string{cfg.Address},
+		ConnMaxLifetime: cfg.ConnMaxLifetime,
 		Auth: clickhouse.Auth{
 			Username: cfg.Username,
 			Password: cfg.Password,

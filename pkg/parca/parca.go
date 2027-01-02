@@ -178,6 +178,8 @@ type FlagsDebuginfod struct {
 
 // FlagsClickHouse configures the ClickHouse storage backend.
 type FlagsClickHouse struct {
+	ConnMaxLifetime time.Duration `kong:"help='Maximum lifetime of a pooled ClickHouse connection.',default='1h',hidden=''"`
+
 	Enabled  bool   `kong:"help='Enable ClickHouse storage backend instead of FrostDB.',default='false',hidden=''"`
 	Address  string `kong:"help='ClickHouse server address.',default='localhost:9000',hidden=''"`
 	Database string `kong:"help='ClickHouse database name.',default='parca',hidden=''"`
@@ -344,12 +346,13 @@ func Run(ctx context.Context, logger log.Logger, reg *prometheus.Registry, flags
 		level.Info(logger).Log("msg", "initializing ClickHouse storage backend", "address", flags.Hidden.ClickHouse.Address)
 
 		chClient, err = clickhouse.NewClient(ctx, clickhouse.Config{
-			Address:  flags.Hidden.ClickHouse.Address,
-			Database: flags.Hidden.ClickHouse.Database,
-			Username: flags.Hidden.ClickHouse.Username,
-			Password: flags.Hidden.ClickHouse.Password,
-			Table:    flags.Hidden.ClickHouse.Table,
-			Secure:   flags.Hidden.ClickHouse.Secure,
+			ConnMaxLifetime: flags.Hidden.ClickHouse.ConnMaxLifetime,
+			Address:         flags.Hidden.ClickHouse.Address,
+			Database:        flags.Hidden.ClickHouse.Database,
+			Username:        flags.Hidden.ClickHouse.Username,
+			Password:        flags.Hidden.ClickHouse.Password,
+			Table:           flags.Hidden.ClickHouse.Table,
+			Secure:          flags.Hidden.ClickHouse.Secure,
 		})
 		if err != nil {
 			level.Error(logger).Log("msg", "failed to connect to ClickHouse", "err", err)
