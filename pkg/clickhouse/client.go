@@ -30,6 +30,10 @@ type Config struct {
 	Password string
 	Table    string
 	Secure   bool
+	// SkipSchemaCreation leaves the database and table to be created outside Parca, such as a Distributed table over
+	// a cluster, where Parca's own CREATE TABLE IF NOT EXISTS would add a local MergeTree table on whichever server
+	// it reaches that lacks the table, so that server's inserts and queries would skip the shared table.
+	SkipSchemaCreation bool
 }
 
 // Client is a wrapper around the ClickHouse connection.
@@ -61,9 +65,11 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	}
 
 	// Create database if it doesn't exist
-	if err := conn.Exec(ctx, fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s", cfg.Database)); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("failed to create database: %w", err)
+	if !cfg.SkipSchemaCreation {
+		if err := conn.Exec(ctx, fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s", cfg.Database)); err != nil {
+			conn.Close()
+			return nil, fmt.Errorf("failed to create database: %w", err)
+		}
 	}
 
 	// Close the initial connection
@@ -112,9 +118,13 @@ func (c *Client) FullTableName() string {
 	return fmt.Sprintf("%s.%s", c.cfg.Database, c.cfg.Table)
 }
 
-// EnsureSchema creates the table if it doesn't exist.
+// EnsureSchema creates the table if it doesn't exist, unless SkipSchemaCreation is set.
 // Note: The database is already created in NewClient.
 func (c *Client) EnsureSchema(ctx context.Context) error {
+	if c.cfg.SkipSchemaCreation {
+		return nil
+	}
+
 	// Create table using the schema definition
 	schema := CreateTableSQL(c.cfg.Database, c.cfg.Table)
 	if err := c.conn.Exec(ctx, schema); err != nil {
