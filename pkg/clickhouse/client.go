@@ -17,6 +17,8 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"sync"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -24,6 +26,14 @@ import (
 
 // Config holds ClickHouse connection configuration.
 type Config struct {
+	// MaxOpenConns caps the open connections that inserts and queries share; zero keeps the driver's default.
+	MaxOpenConns int
+	// DialTimeout bounds both opening a connection and waiting for a free one; zero keeps the driver's default.
+	DialTimeout time.Duration
+	// MaxConcurrentInserts caps the batches being prepared and sent at once, so a burst of uploads cannot take every
+	// connection and starve queries; zero means no limit.
+	MaxConcurrentInserts int
+
 	Address  string
 	Database string
 	Username string
@@ -36,6 +46,8 @@ type Config struct {
 type Client struct {
 	conn driver.Conn
 	cfg  Config
+	// inserts holds one slot per batch in progress when MaxConcurrentInserts is set.
+	inserts chan struct{}
 }
 
 // NewClient creates a new ClickHouse client with the given configuration.
@@ -50,6 +62,8 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 			Password: cfg.Password,
 		},
 	}
+	opts.MaxOpenConns = cfg.MaxOpenConns
+	opts.DialTimeout = cfg.DialTimeout
 
 	if cfg.Secure {
 		opts.TLS = &tls.Config{}
@@ -76,10 +90,14 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("failed to open ClickHouse connection with database: %w", err)
 	}
 
-	return &Client{
+	c := &Client{
 		conn: conn,
 		cfg:  cfg,
-	}, nil
+	}
+	if cfg.MaxConcurrentInserts > 0 {
+		c.inserts = make(chan struct{}, cfg.MaxConcurrentInserts)
+	}
+	return c, nil
 }
 
 // Close closes the ClickHouse connection.
@@ -134,7 +152,53 @@ func (c *Client) Exec(ctx context.Context, query string, args ...interface{}) er
 	return c.conn.Exec(ctx, query, args...)
 }
 
-// PrepareBatch prepares a batch for insertion.
+// PrepareBatch prepares a batch for insertion. With MaxConcurrentInserts set, it first waits for an insert slot,
+// which the batch gives back when it is sent, aborted, closed, or fails to append a row.
 func (c *Client) PrepareBatch(ctx context.Context, query string) (driver.Batch, error) {
-	return c.conn.PrepareBatch(ctx, query)
+	if c.inserts == nil {
+		return c.conn.PrepareBatch(ctx, query)
+	}
+
+	select {
+	case c.inserts <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	release := sync.OnceFunc(func() { <-c.inserts })
+
+	batch, err := c.conn.PrepareBatch(ctx, query)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	return &limitedBatch{Batch: batch, release: release}, nil
+}
+
+// limitedBatch gives back its insert slot whenever the driver releases the batch's connection.
+type limitedBatch struct {
+	driver.Batch
+	release func()
+}
+
+func (b *limitedBatch) Append(v ...any) error {
+	err := b.Batch.Append(v...)
+	if err != nil {
+		b.release()
+	}
+	return err
+}
+
+func (b *limitedBatch) Send() error {
+	defer b.release()
+	return b.Batch.Send()
+}
+
+func (b *limitedBatch) Abort() error {
+	defer b.release()
+	return b.Batch.Abort()
+}
+
+func (b *limitedBatch) Close() error {
+	defer b.release()
+	return b.Batch.Close()
 }

@@ -178,6 +178,10 @@ type FlagsDebuginfod struct {
 
 // FlagsClickHouse configures the ClickHouse storage backend.
 type FlagsClickHouse struct {
+	MaxOpenConns         int           `kong:"help='Maximum number of open ClickHouse connections, shared by inserts and queries.',default='10',hidden=''"`
+	DialTimeout          time.Duration `kong:"help='Maximum time to open a ClickHouse connection or to wait for a free one when all are in use.',default='30s',hidden=''"`
+	MaxConcurrentInserts int           `kong:"help='Maximum number of concurrent ClickHouse inserts; 0 means no limit. Keep it below --clickhouse-max-open-conns so queries always find a connection.',default='0',hidden=''"`
+
 	Enabled  bool   `kong:"help='Enable ClickHouse storage backend instead of FrostDB.',default='false',hidden=''"`
 	Address  string `kong:"help='ClickHouse server address.',default='localhost:9000',hidden=''"`
 	Database string `kong:"help='ClickHouse database name.',default='parca',hidden=''"`
@@ -344,6 +348,10 @@ func Run(ctx context.Context, logger log.Logger, reg *prometheus.Registry, flags
 		level.Info(logger).Log("msg", "initializing ClickHouse storage backend", "address", flags.Hidden.ClickHouse.Address)
 
 		chClient, err = clickhouse.NewClient(ctx, clickhouse.Config{
+			MaxOpenConns:         flags.Hidden.ClickHouse.MaxOpenConns,
+			DialTimeout:          flags.Hidden.ClickHouse.DialTimeout,
+			MaxConcurrentInserts: flags.Hidden.ClickHouse.MaxConcurrentInserts,
+
 			Address:  flags.Hidden.ClickHouse.Address,
 			Database: flags.Hidden.ClickHouse.Database,
 			Username: flags.Hidden.ClickHouse.Username,
