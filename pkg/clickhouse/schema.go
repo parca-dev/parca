@@ -18,43 +18,41 @@ import "fmt"
 // CreateTableSQL returns the SQL statement to create the profile data table.
 // The schema uses:
 // - JSON type for dynamic labels (native ClickHouse support for dynamic columns).
-// - Nested type for stacktrace data with explicit columns for each location field.
+// - Flattened Array columns for stacktrace location fields so per-column codecs can be specified.
 func CreateTableSQL(database, table string) string {
 	return fmt.Sprintf(`
 CREATE TABLE IF NOT EXISTS %s.%s (
     -- Profile metadata
-    name String,
-    sample_type String,
-    sample_unit String,
-    period_type String,
-    period_unit String,
-    period Int64,
-    duration Int64,
+    name String CODEC(ZSTD(3)),
+    sample_type String CODEC(ZSTD(3)),
+    sample_unit String CODEC(ZSTD(3)),
+    period_type String CODEC(ZSTD(3)),
+    period_unit String CODEC(ZSTD(3)),
+    period Int64 CODEC(T64, ZSTD(3)),
+    duration Int64 CODEC(T64, ZSTD(3)),
 
     -- Timestamps
-    timestamp Int64,
-    time_nanos Int64,
+    timestamp Int64 CODEC(DoubleDelta, ZSTD(3)),
+    time_nanos Int64 CODEC(DoubleDelta, ZSTD(3)),
 
     -- Sample value
-    value Int64,
+    value Int64 CODEC(T64, ZSTD(3)),
 
     -- Dynamic labels using JSON type
-    labels JSON,
+    labels JSON CODEC(ZSTD(3)),
 
-    -- Stacktrace as Nested type with explicit location columns
-    stacktrace Nested(
-        address UInt64,
-        mapping_start UInt64,
-        mapping_limit UInt64,
-        mapping_offset UInt64,
-        mapping_file String,
-        mapping_build_id String,
-        line_number Int64,
-        function_name String,
-        function_system_name String,
-        function_filename String,
-        function_start_line Int64
-    )
+    -- Stacktrace location fields as flat Array columns (equivalent to Nested with flatten_nested = 1)
+    `+"`stacktrace.address`"+` Array(UInt64) CODEC(ZSTD(3)),
+    `+"`stacktrace.mapping_start`"+` Array(UInt64) CODEC(ZSTD(3)),
+    `+"`stacktrace.mapping_limit`"+` Array(UInt64) CODEC(ZSTD(3)),
+    `+"`stacktrace.mapping_offset`"+` Array(UInt64) CODEC(ZSTD(3)),
+    `+"`stacktrace.mapping_file`"+` Array(String) CODEC(ZSTD(3)),
+    `+"`stacktrace.mapping_build_id`"+` Array(String) CODEC(ZSTD(3)),
+    `+"`stacktrace.line_number`"+` Array(Int64) CODEC(ZSTD(3)),
+    `+"`stacktrace.function_name`"+` Array(String) CODEC(ZSTD(3)),
+    `+"`stacktrace.function_system_name`"+` Array(String) CODEC(ZSTD(3)),
+    `+"`stacktrace.function_filename`"+` Array(String) CODEC(ZSTD(3)),
+    `+"`stacktrace.function_start_line`"+` Array(Int64) CODEC(ZSTD(3))
 ) ENGINE = MergeTree()
 ORDER BY (name, sample_type, sample_unit, period_type, period_unit, timestamp, time_nanos)
 PARTITION BY toYYYYMMDD(fromUnixTimestamp64Nano(time_nanos))
