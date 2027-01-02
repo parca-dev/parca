@@ -100,6 +100,15 @@ func (q *Querier) Labels(
 		}
 	}
 
+	matchFilter, matchArgs, err := MatchToSQL(match)
+	if err != nil {
+		return nil, err
+	}
+	if matchFilter != "" {
+		conditions = append(conditions, matchFilter)
+		args = append(args, matchArgs...)
+	}
+
 	if len(conditions) > 0 {
 		query += " WHERE " + strings.Join(conditions, " AND ")
 	}
@@ -168,6 +177,15 @@ func (q *Querier) Values(
 			query += " AND " + profileFilter
 			args = append(args, profileArgs...)
 		}
+	}
+
+	matchFilter, matchArgs, err := MatchToSQL(match)
+	if err != nil {
+		return nil, err
+	}
+	if matchFilter != "" {
+		query += " AND " + matchFilter
+		args = append(args, matchArgs...)
 	}
 
 	query += " ORDER BY label_value"

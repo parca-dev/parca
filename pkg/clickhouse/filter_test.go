@@ -172,3 +172,60 @@ func TestBuildWhereClause(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchToSQL(t *testing.T) {
+	tests := []struct {
+		name     string
+		match    []string
+		wantSQL  string
+		wantArgs []interface{}
+		wantErr  bool
+	}{
+		{
+			name:    "no match",
+			match:   nil,
+			wantSQL: "",
+		},
+		{
+			name:    "blank match",
+			match:   []string{" "},
+			wantSQL: "",
+		},
+		{
+			name:     "selector in braces",
+			match:    []string{`{pod="a"}`},
+			wantSQL:  "labels.pod = ?",
+			wantArgs: []interface{}{"a"},
+		},
+		{
+			name:     "matchers without braces",
+			match:    []string{`pod="a",node!="b"`},
+			wantSQL:  "labels.pod = ? AND (labels.node != ? OR labels.node IS NULL)",
+			wantArgs: []interface{}{"a", "b"},
+		},
+		{
+			name:     "every string must match",
+			match:    []string{`{pod="a"}`, `comm=~"py.*"`},
+			wantSQL:  "labels.pod = ? AND match(toString(labels.comm), ?)",
+			wantArgs: []interface{}{"a", "py.*"},
+		},
+		{
+			name:    "invalid selector",
+			match:   []string{`{pod=}`},
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sql, args, err := MatchToSQL(tt.match)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.wantSQL, sql)
+			require.Equal(t, tt.wantArgs, args)
+		})
+	}
+}

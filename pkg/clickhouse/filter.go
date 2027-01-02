@@ -18,6 +18,9 @@ import (
 	"strings"
 
 	"github.com/prometheus/prometheus/model/labels"
+	"github.com/prometheus/prometheus/promql/parser"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/parca-dev/parca/pkg/profile"
 )
@@ -69,6 +72,28 @@ func LabelMatchersToSQL(matchers []*labels.Matcher) (string, []interface{}, erro
 	}
 
 	return strings.Join(conditions, " AND "), args, nil
+}
+
+// MatchToSQL converts the match strings of a labels or values request to SQL WHERE clause conditions. Each string
+// is either a selector in braces, such as {pod="a"}, or matchers without them, such as pod="a",node="b", the form the
+// FrostDB querier accepts; a row must satisfy every matcher of every string.
+func MatchToSQL(match []string) (string, []interface{}, error) {
+	var matchers []*labels.Matcher
+	for _, m := range match {
+		selector := strings.TrimSpace(m)
+		if selector == "" {
+			continue
+		}
+		if !strings.HasPrefix(selector, "{") {
+			selector = "{" + selector + "}"
+		}
+		parsed, err := parser.NewParser(parser.Options{}).ParseMetricSelector(selector)
+		if err != nil {
+			return "", nil, status.Errorf(codes.InvalidArgument, "invalid match %q: %v", m, err)
+		}
+		matchers = append(matchers, parsed...)
+	}
+	return LabelMatchersToSQL(matchers)
 }
 
 // matcherToSQL converts a single Prometheus label matcher to a SQL condition.
