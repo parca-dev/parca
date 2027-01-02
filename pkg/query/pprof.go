@@ -207,6 +207,7 @@ func (w *PprofWriter) sample(
 			} else {
 				s.Value = []int64{r.Value.Value(i)}
 			}
+			w.sampleByKey[string(key)] = len(w.res.Sample)
 			w.res.Sample = append(w.res.Sample, s)
 		}
 	}
@@ -225,7 +226,9 @@ func (w *PprofWriter) sampleKey(
 		}
 	}
 
-	buf := w.getBuf(16*labelNum + 8*len(s.LocationId))
+	key := w.getBuf(8 + 16*labelNum + 8*len(s.LocationId))
+	binary.BigEndian.PutUint64(key, uint64(labelNum))
+	buf := key[8:]
 	j := 0
 	for k, label := range r.LabelColumns {
 		if label.Col.IsValid(i) {
@@ -240,7 +243,7 @@ func (w *PprofWriter) sampleKey(
 		binary.BigEndian.PutUint64(buf[offset+k*8:], l)
 	}
 
-	return buf, labelNum
+	return key, labelNum
 }
 
 func (w *PprofWriter) mapping(

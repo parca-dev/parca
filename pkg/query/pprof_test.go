@@ -88,7 +88,15 @@ func TestGenerateFlatPprof(t *testing.T) {
 
 	require.Equal(t, 974, len(res.Function))
 	require.Equal(t, 1886, len(res.Location))
-	require.Equal(t, 4661, len(res.Sample))
+	unlabelled := pp.Copy()
+	for _, sample := range unlabelled.Sample {
+		sample.Label = nil
+		sample.NumLabel = nil
+		sample.NumUnit = nil
+	}
+	merged, err := pprofprofile.Merge([]*pprofprofile.Profile{unlabelled})
+	require.NoError(t, err)
+	require.Len(t, res.Sample, len(merged.Sample))
 
 	tmpfile, err := os.CreateTemp("", "pprof")
 	defer os.Remove(tmpfile.Name())
