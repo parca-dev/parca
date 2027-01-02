@@ -19,6 +19,7 @@ import (
 	"sync"
 
 	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/protobuf/proto"
 
 	metastorev1alpha1 "github.com/parca-dev/parca/gen/proto/go/parca/metastore/v1alpha1"
 	querypb "github.com/parca-dev/parca/gen/proto/go/parca/query/v1alpha1"
@@ -248,11 +249,10 @@ func (c *tableConverter) AddMapping(m *metastorev1alpha1.Mapping) uint32 {
 		return 0
 	}
 	if i, ok := c.mappingsIndex[m.Id]; ok {
-		m.File = ""
-		m.BuildId = ""
 		return i
 	}
 
+	m = proto.CloneOf(m)
 	// Reference strings in the string table
 	m.FileStringIndex = c.AddString(m.File)
 	m.BuildIdStringIndex = c.AddString(m.BuildId)
@@ -313,6 +313,7 @@ func (c *tableConverter) AddFunction(f *metastorev1alpha1.Function) uint32 {
 		return i
 	}
 
+	f = proto.CloneOf(f)
 	// Reference strings in the string table
 	f.NameStringIndex = c.AddString(f.Name)
 	f.FilenameStringIndex = c.AddString(f.Filename)
