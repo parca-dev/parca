@@ -185,6 +185,8 @@ type FlagsClickHouse struct {
 	Password string `kong:"help='ClickHouse password.',default='',env='PARCA_CLICKHOUSE_PASSWORD',hidden=''"`
 	Table    string `kong:"help='ClickHouse table name for profile data.',default='stacktraces',hidden=''"`
 	Secure   bool   `kong:"help='Use TLS for ClickHouse connection.',default='false',hidden=''"`
+
+	MergeMinStackFraction float64 `kong:"help='Drop stacks below this fraction of the total value from merge queries and report their value as one sample without a stack, like pprof node fraction. Zero keeps every stack.',default='0',hidden=''"`
 }
 
 // FlagsHidden contains hidden flags intended only for debugging or experimental features.
@@ -340,6 +342,10 @@ func Run(ctx context.Context, logger log.Logger, reg *prometheus.Registry, flags
 	)
 
 	if flags.Hidden.ClickHouse.Enabled {
+		if f := flags.Hidden.ClickHouse.MergeMinStackFraction; f < 0 || f >= 1 {
+			return fmt.Errorf("--clickhouse-merge-min-stack-fraction must be at least 0 and below 1, got %v", f)
+		}
+
 		// Initialize ClickHouse storage backend
 		level.Info(logger).Log("msg", "initializing ClickHouse storage backend", "address", flags.Hidden.ClickHouse.Address)
 
@@ -376,6 +382,7 @@ func Run(ctx context.Context, logger log.Logger, reg *prometheus.Registry, flags
 				flags.Symbolizer.ExternalAddr2linePath,
 				symbolizer.WithDemangleMode(flags.Symbolizer.DemangleMode),
 			),
+			clickhouse.WithMergeMinStackFraction(flags.Hidden.ClickHouse.MergeMinStackFraction),
 		)
 
 		// We still need the schema for ProfileColumnStore
